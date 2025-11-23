@@ -1,0 +1,51 @@
+// Hana
+Math_Func -> ToInt | ToFloat | ToBool | ABS
+ToInt > to_int(expr) 
+ToFloat -> to_float(expr) 
+ToBool -> to_bool(expr) 
+ABS -> abs(num)
+
+Array_Func -> Length | RangeComprehensions | Max | Index | Find
+Length-> length(arr) 
+RangeComprehensions -> [expr for Ident in arr if logicalExpr] 
+Max -> max(arr) 
+Index -> index(arr, intdig) 
+Find -> find(arr, logicalExpr) 
+// Hana
+
+
+#################################################################
+letter : a | . . . | z | A | . . . | Z
+digit : 0 | . . . | 9
+number : digit digit*
+assignOp : −= | /= | *= | += | %= | ^= | =
+relop : <= | < | > | >= | == | ! =
+letdig : (digit | letter)*
+Ident : letter letdig
+
+
+program : (varDecl | ifStmt | iterStmt | assignStmt)*
+varDecl : int (declWithAssign | declWithoutAssign);
+declWithoutAssign : (Ident ,)* Ident
+declWithAssign : Ident , declWithAssign , expr
+	| Ident , declWithAssign
+	| Ident assignOp expr
+
+
+ifStmt : if logicalExpr : begin assignList end elifStmt
+	| if logicalExpr : begin assignList end elifStmt else: begin assignList end
+elifStmt : (elif logicalExpr : begin assignList end)*
+
+
+iterStmt : loopc logicalExpr : begin assignList end
+
+
+assignList : (assignStmt)*
+assignStmt : Ident assignOp expr;
+logicalExpr : comparison ((and | or) comparison)*
+comparison : expr relop expr | ( logicalExpr )
+expr : term ((+| - ) term)*
+term : factor ((* | / | %) factor)*
+factor : final (^ final)*
+final : ( expr ) | Ident | number
+#################################################################
