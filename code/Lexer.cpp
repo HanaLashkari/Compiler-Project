@@ -4,9 +4,8 @@
 namespace charinfo
 {
     // ignore whitespaces
-    LLVM_READNONE inline bool isWhitespace(char c)
-    {
-        return c == ' ' || c == '\t' || c == '\f' || c == '\v' ||
+    LLVM_READNONE inline bool isWhitespace(char c) {
+      return c == ' ' || c == '\t' || c == '\f' || c == '\v' ||
                c == '\r' || c == '\n';
     }
 
@@ -21,8 +20,8 @@ namespace charinfo
     }
 
     LLVM_READNONE inline bool isSpecialSign(char c)
-    {
-        return c == '/' || c == '%' || c == '-' || c == '+' || c == '^' ||
+    {                                                                     //hanie
+        return c == '/' || c == '%' || c == '-' || c == '+' || c == '^' || c == '++' ||
                c == '*' || c == '<' || c == '>' || c == '=' || c == '!';
     }
 }
@@ -84,7 +83,21 @@ void Lexer::next(Token &token)
         else if (Name == "find")
             kind = Token::KW_find;
         //Hana
-
+        
+        //hanie
+        else if (Name == "array")
+            kind = Token::KW_array;
+        else if (Name == "for")
+            kind = Token::KW_for;
+        else if (Name == "INC")
+            kind = Token::KW_INC;
+        else if (Name == "foreach")
+            kind = Token:: KW_foreach;
+        else if (Name == "in")
+            kind = Token::KW_in;
+        else if (Name == "print")
+            kind = Token::KW_print;
+        //hanie
 
         else
             kind = Token::ident;
@@ -136,6 +149,8 @@ void Lexer::next(Token &token)
             kind = Token::lte;
         else if (Sign == "+")
             kind = Token::plus;
+        else if (Sign == "++")   //hanie
+            kind = Token::plus_plus;
         else if (Sign == "-")
             kind = Token::minus;
         else if (Sign == "*")
@@ -166,6 +181,13 @@ void Lexer::next(Token &token)
             CASE(';', Token::semicolon);
             CASE(':', Token::colon);
             CASE(',', Token::comma);
+            //hanie
+            CASE('{', Token::l_brace);
+            CASE('}', Token::r_brace);
+            CASE('[', Token::l_braket);
+            CASE(']', Token::r_braket);
+            //hanie
+
 #undef CASE
         default:
             formToken(token, BufferPtr + 1, Token::unknown);

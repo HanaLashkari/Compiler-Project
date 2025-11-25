@@ -34,6 +34,7 @@ public:
         semicolon,      // ;
         colon,          // :
         plus,           // +
+        plus_plus,      // ++      //hanie  
         minus,          // -
         star,           // *
         slash,          // /
@@ -41,7 +42,12 @@ public:
         exp,            // ^
         l_paren,        // (
         r_paren,        // )
+        l_brace,        // {        //hanie
+        r_brace,        // }        //hanie
+        l_braket,       // [        //hanie
+        r_braket,       // ]        //hanie
         KW_int,         // int
+        KW_array,       //array     //hanie
         KW_if,          // if
         KW_elif,        // elif
         KW_else,        // else
@@ -58,6 +64,11 @@ public:
         KW_max,         // max                //Hana
         KW_index,       // index              //Hana
         KW_find,        // find               //Hana
+        KW_for ,        //for                //hanie
+        KW_INC ,        //INC                //hanie
+        KW_foreach ,    //foreach            //hanie
+        KW_in ,         //in                 //hanie
+        KW_print        //print              //hanie
     };
 
 private:
