@@ -31,6 +31,12 @@ class Find;
 class RangeComprehension;
 //Hana
 
+//Hanie
+class ForStmt;
+class ForeachStmt;
+class INC;
+//Hanie
+
 // ASTVisitor class defines a visitor pattern to traverse the AST
 class ASTVisitor
 {
@@ -58,6 +64,9 @@ public:
   virtual void visit(Index &) = 0;                     // Visit the Index node                   //Hana   
   virtual void visit(Find &) = 0;                      // Visit the Find node                    //Hana   
   virtual void visit(RangeComprehension &) = 0;        // Visit the RangeComprehension node      //Hana   
+  virtual void visit(ForStmt &) = 0;                   //visit the ForStmt node                  //Hanie
+  virtual void visit(ForeachStmt &) = 0;               // visit the ForeachStmt node             //Hanie
+  virtual void visit(INC &) = 0;                      // visit the INC node                      //Hnaie
 
 };
 
@@ -167,6 +176,7 @@ public:
   enum Operator
   {
     Plus,
+    Plus_Plus,   //Hanie
     Minus,
     Mul,
     Div,
@@ -351,29 +361,6 @@ public:
   }
 };
 
-class IterStmt : public Program
-{
-using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
-assignmentsVector assignments;
-
-private:
-  Logic *Cond;
-
-public:
-  IterStmt(Logic *Cond, llvm::SmallVector<Assignment *, 8> assignments) : Cond(Cond), assignments(assignments) {}
-
-  Logic *getCond() { return Cond; }
-
-  assignmentsVector::const_iterator begin() { return assignments.begin(); }
-
-  assignmentsVector::const_iterator end() { return assignments.end(); }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-};
-
 // Hana
 
 class MathFunc : public Expr
@@ -385,7 +372,7 @@ public:
 class ToInt : public MathFunc
 {
 private:
-  Expr *Value                  
+  Expr *Value ;                 
 
 public:
   ToInt(Expr *V) : Value(V) {}
@@ -532,5 +519,108 @@ public:
 };
 
 //Hana
+
+//Hanie
+class ForStmt : public Program
+{
+  using assignmentsVector = llvm::SmallVector<AST*, 8>;
+
+private:
+  AST *Initializer;          //  i=0
+  Logic *Cond;               //  i < n
+  AST *Step;                 //  i++
+  assignmentsVector Body;    // بدنه حلقه
+
+public:
+  ForStmt(AST *Init, Logic *Cond, AST *Step,
+          llvm::SmallVector<AST*, 8> Body)
+      : Initializer(Init), Cond(Cond), Step(Step), Body(Body) {}
+
+  AST *getInitializer() { return Initializer; }
+  Logic *getCond() { return Cond; }
+  AST *getStep() { return Step; }
+
+  assignmentsVector::const_iterator begin() { return Body.begin(); }
+  assignmentsVector::const_iterator end()   { return Body.end(); }
+
+  virtual void accept(ASTVisitor &V) override
+  {
+    V.visit(*this);
+  }
+};
+
+class ForeachStmt : public Program
+{
+  using assignmentsVector = llvm::SmallVector<AST*, 8>;
+
+private:
+  Final *LoopVar;          
+  Expr *Array;        
+  assignmentsVector Body;  
+
+public:
+  ForeachStmt(Final *Var, Expr *Array,
+              llvm::SmallVector<AST*, 8> Body)
+      : LoopVar(Var), Array(Array), Body(Body) {}
+
+  Final *getLoopVar() { return LoopVar; }
+  Expr *getArray() { return Array; }
+
+  assignmentsVector::const_iterator begin() { return Body.begin(); }
+  assignmentsVector::const_iterator end()   { return Body.end(); }
+
+  virtual void accept(ASTVisitor &V) override
+  {
+    V.visit(*this);
+  }
+};
+
+class Inc : public AST
+{
+private:
+    Final *Var;   
+public:
+    Inc(Final *V) : Var(V) {}
+
+    Final *getVar() { return Var; }
+
+    virtual void accept(ASTVisitor &V) override
+    {
+        V.visit(*this);
+    }
+};
+
+class IterStmt : public Program
+{
+  using assignmentsVector = llvm::SmallVector<Assignment*, 8>;
+
+private:
+  Assignment *Init;   // i = 0
+  Logic *Cond;        // i < n
+  Assignment *Step;   // i = i++
+  assignmentsVector Body;
+
+public:
+  IterStmt(Assignment *Init,
+           Logic *Cond,
+           Assignment *Step,
+           llvm::SmallVector<Assignment*, 8> Body)
+      : Init(Init), Cond(Cond), Step(Step), Body(Body) {}
+
+  Assignment* getInit() { return Init; }
+  Logic* getCond() { return Cond; }
+  Assignment* getStep() { return Step; }
+
+  assignmentsVector::const_iterator begin() { return Body.begin(); }
+  assignmentsVector::const_iterator end() { return Body.end(); }
+
+  virtual void accept(ASTVisitor &V) override
+  {
+    V.visit(*this);
+  }
+};
+
+
+//Hanie
 
 #endif
