@@ -49,3 +49,192 @@ term : factor ((* | / | %) factor)*
 factor : final (^ final)*
 final : ( expr ) | Ident | number
 #################################################################
+#################################################################
+ //reza
+//print
+ Identifier_A ->
+	letter |
+	letter Identifier_B
+
+
+Identifier_B ->
+	digit  |
+	letter | 
+	digit  Identifier_B |
+	letter Identifier_B
+
+
+Print ->
+	"print(" Identifier_A ");"
+
+//comment
+Comment ->
+	"/*" CommentBody
+
+
+CommentBody ->
+	"*/"
+	digit  CommentBody |
+	letter CommentBody |
+
+
+// انتساب متغییر  
+//متغییر های خاص مثل  فور  نمیتواند به عنولن اسم استفاده شود (انجام نشده)
+//
+IdentifierC ->
+        StartChar IdentifierTail
+
+
+StartChar ->
+        letter
+
+
+
+IdentifierTail ->
+        ε
+      | letter IdentifierTail
+      | digit IdentifierTail
+      | '_' IdentifierTail
+
+varDecl ->
+        "var" IdentifierC Type ";"
+      | "var" IdentifierC Type "=" expr ";"
+      | "var" IdentifierList Type ";"
+      | "var" IdentifierAssignList Type ";"
+
+IdentifierList ->
+        IdentifierC
+      | IdentifierC ',' IdentifierList
+
+IdentifierAssignList ->
+        IdentifierC assignOp expr
+      | IdentifierC assignOp expr ',' IdentifierAssignList
+
+Type ->
+        "int"
+      | "float"
+      | "bool"
+      | "array"
+
+
+
+		//انتساب متغییر
+//تغییر اساین 
+assignStmt ->
+       	Identifier assignOp expr
+      | ADD_Assign
+      | SUB_Assign
+      | MUL_Assign
+      | DIV_Assign
+      | MOD_Assign
+      | INC_Assign
+      | DEC_Assign
+      | PLE_Assign
+      | MIE_Assign
+      | AND_Assign
+      | OR_Assign
+
+//x=y+Z
+ADD_Assign ->
+        "ADD" Identifier Identifier Identifier
+//x=y-z 
+SUB_Assign ->
+        "SUB" Identifier Identifier Identifier
+
+//x=y*z
+SUB_Assign ->
+        "SUB" Identifier Identifier Identifier
+//x=y/z
+DIV_Assign ->
+        "DIV" Identifier Identifier Identifier
+
+//x=y%z
+MOD_Assign ->
+        "MOD" Identifier Identifier Identifier
+
+//تک عملوندی		
+
+//x++
+INC_Assign ->
+        "INC" Identifier
+//x--      
+DEC_Assign ->
+        "DEC" Identifier
+//دو عملوندی 
+
+//x=x+y
+PLE_Assign ->
+        "PLE" Identifier Identifier
+//x=x-y
+MIE_Assign ->
+        "MIE" Identifier Identifier
+
+//عملیات بولین
+//x=y&z
+AND_Assign ->
+        "AND" Identifier Identifier Identifier
+ //x=y|z 
+ OR_Assign ->
+        "OR" Identifier Identifier Identifier
+
+
+//pattern matching not complite
+// ---------- Parser rules (match / pattern) ----------
+matchStmt
+    : 'match' expr '{' matchArm ( ',' matchArm )* ( ',' )? '}' 
+    ;
+
+matchArm
+    : pattern ( 'if' logicalExpr )? '->' stmtBlock
+    ;
+
+// pattern: OR-pattern با پشتیبانی از wildcard، literal، bind
+pattern
+    : patternPrimary ( '|' patternPrimary )*
+    ;
+
+patternPrimary
+    : '_'                           // wildcard
+    | literal                       // 0, "str", true/false
+    | IDENT                         // bind به یک متغیر
+    | '(' patternList? ')'          // tuple pattern: (p1, p2)
+    | '[' patternList? ']'          // array pattern: [p1, p2]
+    | NUMBER '..' NUMBER            // range: 1..5
+    ;
+
+patternList
+    : pattern ( ',' pattern )*
+    ;
+
+// stmtBlock: همانطور که در گرامرت هست می‌تواند یک statement یا بلوک begin..end باشد
+stmtBlock
+    : 'begin' stmt* 'end'
+    | stmt
+    ;
+
+// نمونهٔ سادهٔ stmt و expr (در صورتیکه در گرامر کلی موجود نیستند)
+stmt
+    : assignmentStmt ';'
+    | callStmt ';'
+    ;
+
+assignmentStmt
+    : IDENT assignOp expr
+    ;
+
+callStmt
+    : IDENT '(' (expr (',' expr)*)? ')'
+    ;
+
+// expr و logicalExpr را با گرامر فعلی‌ات جایگزین کن
+logicalExpr
+    : expr ( ('and' | 'or') expr )*
+    ;
+
+expr
+    : expr ('+'|'-') expr
+    | expr ('*'|'/'|'%') expr
+    | '(' expr ')'
+    | NUMBER
+    | IDENT
+    ;
