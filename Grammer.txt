@@ -4,15 +4,6 @@ relop : <= | < | > | >= | == | ! =
 letdig : (digit | letter)*
 Ident : letter letdig
 
-
-program : (varDecl | ifStmt | iterStmt | assignStmt)*
-varDecl : int (declWithAssign | declWithoutAssign);
-declWithoutAssign : (Ident ,)* Ident
-declWithAssign : Ident , declWithAssign , expr
-	| Ident , declWithAssign
-	| Ident assignOp expr
-
-
 ifStmt : if logicalExpr : begin assignList end elifStmt
 	| if logicalExpr : begin assignList end elifStmt else: begin assignList end
 elifStmt : (elif logicalExpr : begin assignList end)*
