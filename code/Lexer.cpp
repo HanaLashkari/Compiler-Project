@@ -48,11 +48,11 @@ void Lexer::next(Token &token)
         Token::TokenKind kind;
         if (Name == "int")
             kind = Token::KW_int;
-        else if (Name == "if")
-            kind = Token::KW_if;
-        else if (Name == "elif")
-            kind = Token::KW_elif;
-        else if (Name == "else")
+        else if (Name == "if")         //hanie
+            kind = Token::KW_if;  
+        else if (Name == "else_if")    //hanie
+            kind = Token::KW_else_if;  
+        else if (Name == "else")      //hanie
             kind = Token::KW_else;
         else if (Name == "begin")
             kind = Token::KW_begin;

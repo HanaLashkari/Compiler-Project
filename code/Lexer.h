@@ -48,9 +48,9 @@ public:
         r_braket,       // ]        //hanie
         KW_int,         // int
         KW_array,       //array   
-        KW_if,          // if
-        KW_elif,        // elif
-        KW_else,        // else
+        KW_if,          // if      //hanie
+        KW_else_if,     // else if //hanie
+        KW_else,        // else    //hanie
         KW_begin,       // begin
         KW_end,         // end
         KW_loopc,       // loopc

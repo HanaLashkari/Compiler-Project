@@ -15,8 +15,6 @@ class Assignment;
 class Logic;
 class Comparison;
 class LogicalExpr;
-class IfStmt;
-class elifStmt;
 //Hana
 class MathFunc;
 class ToInt;
@@ -31,6 +29,9 @@ class RangeComprehension;
 //Hana
 
 //Hanie
+class IfStmt;
+class ElseifStmt;
+class ElseStmt;
 class ForStmt;
 class ForeachStmt;
 class IterStmt;
@@ -51,9 +52,6 @@ public:
   virtual void visit(Logic &) {}                       // Visit the Logic node
   virtual void visit(Comparison &) = 0;                // Visit the Comparison node
   virtual void visit(LogicalExpr &) = 0;               // Visit the LogicalExpr node
-  virtual void visit(IfStmt &) = 0;                    // Visit the IfStmt node
-  virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node               //Hanie
-  virtual void visit(elifStmt &) = 0;                  // Visit the elifStmt node
   virtual void visit(ToInt &) = 0;                     // Visit the ToInt node                   //Hana   
   virtual void visit(ToFloat &) = 0;                   // Visit the ToFloat node                 //Hana   
   virtual void visit(ToBool &) = 0;                    // Visit the ToBool node                  //Hana   
@@ -65,6 +63,10 @@ public:
   virtual void visit(RangeComprehension &) = 0;        // Visit the RangeComprehension node      //Hana   
   virtual void visit(ForStmt &) = 0;                   //visit the ForStmt node                  //Hanie
   virtual void visit(ForeachStmt &) = 0;               // visit the ForeachStmt node             //Hanie
+  virtual void visit(IfStmt &) = 0;                    // Visit the IfStmt node                  //Hanie
+  virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node               //Hanie
+  virtual void visit(ElseifStmt &) = 0;                  // Visit the elifStmt node             //Hanie
+  virtual void visit(ElseStmt &) = 0;                  // Visit the elifStmt node             //Han
 
 };
 
@@ -300,65 +302,6 @@ public:
   }
 };
 
-class elifStmt : public AST
-{
-using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
-assignmentsVector assignments;
-
-private:
-  Logic *Cond;
-
-public:
-  elifStmt(Logic *Cond, llvm::SmallVector<Assignment *, 8> assignments) : Cond(Cond), assignments(assignments) {}
-
-  Logic *getCond() { return Cond; }
-
-  assignmentsVector::const_iterator begin() { return assignments.begin(); }
-
-  assignmentsVector::const_iterator end() { return assignments.end(); }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-
-};
-
-class IfStmt : public Program
-{
-using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
-using elifVector = llvm::SmallVector<elifStmt *, 8>;
-assignmentsVector ifAssignments;
-assignmentsVector elseAssignments;
-elifVector elifStmts;
-
-
-private:
-  Logic *Cond;
-
-public:
-  IfStmt(Logic *Cond, llvm::SmallVector<Assignment *, 8> ifAssignments, llvm::SmallVector<Assignment *, 8> elseAssignments, llvm::SmallVector<elifStmt *, 8> elifStmts) : Cond(Cond), ifAssignments(ifAssignments), elseAssignments(elseAssignments), elifStmts(elifStmts) {}
-
-  Logic *getCond() { return Cond; }
-
-  assignmentsVector::const_iterator begin() { return ifAssignments.begin(); }
-
-  assignmentsVector::const_iterator end() { return ifAssignments.end(); }
-
-  assignmentsVector::const_iterator beginElse() { return elseAssignments.begin(); }
-
-  assignmentsVector::const_iterator endElse() { return elseAssignments.end(); }
-
-  elifVector::const_iterator beginElif() { return elifStmts.begin(); }
-
-  elifVector::const_iterator endElif() { return elifStmts.end(); }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-};
-
 // Hana
 
 class MathFunc : public Expr
@@ -521,25 +464,24 @@ public:
 //Hanie
 class ForStmt : public Program
 {
-  using assignmentsVector = llvm::SmallVector<AST*, 8>;
+  using assignmentsVector = llvm::SmallVector<Assignment *, 8>
 
 private:
-  AST *Initializer;          //  i=0
-  Logic *Cond;               //  i < n
-  AST *Step;                 //  i++
-  assignmentsVector Body;    // بدنه حلقه
+  Assignment *Init;         
+  Logic *Cond;              
+  Assignment *Step;              
+  assignmentsVector Body;    
 
 public:
-  ForStmt(AST *Init, Logic *Cond, AST *Step,
-          llvm::SmallVector<AST*, 8> Body)
-      : Initializer(Init), Cond(Cond), Step(Step), Body(Body) {}
+  ForStmt(Assignment *Init, Logic *Cond, Assignment  *Step,
+        llvm::SmallVector<Assignment *, 8> Body)
+      : Init(Init), Cond(Cond), Step(Step), Body(Body) {}
 
-  AST *getInitializer() { return Initializer; }
+  Assignment *getInit() { return Init; }
   Logic *getCond() { return Cond; }
-  AST *getStep() { return Step; }
-
-  assignmentsVector::const_iterator begin() { return Body.begin(); }
-  assignmentsVector::const_iterator end()   { return Body.end(); }
+  Assignment *getStep() { return Step; }
+  
+  assignmentsVector &getAssignments() { return Body; }
 
   virtual void accept(ASTVisitor &V) override
   {
@@ -549,7 +491,7 @@ public:
 
 class ForeachStmt : public Program
 {
-  using assignmentsVector = llvm::SmallVector<AST*, 8>;
+  using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
 
 private:
   Final *LoopVar;          
@@ -558,14 +500,13 @@ private:
 
 public:
   ForeachStmt(Final *Var, Expr *Array,
-              llvm::SmallVector<AST*, 8> Body)
+              llvm::SmallVector<Assignment *, 8> Body)
       : LoopVar(Var), Array(Array), Body(Body) {}
 
   Final *getLoopVar() { return LoopVar; }
   Expr *getArray() { return Array; }
-
-  assignmentsVector::const_iterator begin() { return Body.begin(); }
-  assignmentsVector::const_iterator end()   { return Body.end(); }
+  
+  assignmentsVector &getAssignments() { return Body; }
 
   virtual void accept(ASTVisitor &V) override
   {
@@ -594,15 +535,87 @@ public:
   Assignment* getInit() { return Init; }
   Logic* getCond() { return Cond; }
   Assignment* getStep() { return Step; }
-
-  assignmentsVector::const_iterator begin() { return Body.begin(); }
-  assignmentsVector::const_iterator end() { return Body.end(); }
+ 
+  assignmentsVector &getAssignments() { return Body; }
+ 
 
   virtual void accept(ASTVisitor &V) override
   {
     V.visit(*this);
   }
 };
+
+class IfStmt : public AST
+{
+    using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+    using ElifVector        = llvm::SmallVector<elifStmt *, 8>;
+
+private:
+    Logic *Cond;                  
+    assignmentsVector IfBody;     
+    ElifVector Elifs;           
+    ElseStmt *ElseBlock;         
+
+public:
+    IfStmt(
+        Logic *Cond,
+        llvm::SmallVector<Assignment *, 8> IfBody,
+        llvm::SmallVector<elifStmt *, 8>; Elifs = {},
+        ElseStmt *ElseBlock = nullptr
+    )
+        : Cond(Cond),
+          IfBody(IfBody),
+          Elifs(Elifs),
+          ElseBlock(ElseBlock) {}
+
+    Logic *getCond() { return Cond; }
+    assignmentsVector &getIfBody() { return IfBody; }
+    ElifVector &getElifs() { return Elifs; }
+    ElseStmt *getElse() { return ElseBlock; }
+
+    virtual void accept(ASTVisitor &V) override {
+        V.visit(*this);
+    }
+};
+
+class ElseifStmt : public AST
+{
+    using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+
+private:
+    Logic *Cond;
+    assignmentsVector Assignments;
+
+public:
+    ElseifStmt(Logic *Cond, llvm::SmallVector<Assignment *, 8> Assignments)
+        : Cond(Cond), Assignments(Assignments) {}
+
+    Logic *getCond() { return Cond; }
+    assignmentsVector &getAssignments() { return Assignments; }
+
+    virtual void accept(ASTVisitor &V) override {
+        V.visit(*this);
+    }
+};
+
+class ElseStmt : public AST
+{
+    using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+
+private:
+    assignmentsVector Assignments;   
+
+public:
+    ElseStmt(llvm::SmallVector<Assignment *, 8> Assignments)
+        : Assignments(Assignments) {}
+
+    assignmentsVector &getAssignments() { return Assignments; }
+
+    virtual void accept(ASTVisitor &V) override {
+        V.visit(*this);
+    }
+};
+
 
 
 //Hanie
