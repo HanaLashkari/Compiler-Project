@@ -89,14 +89,12 @@ void Lexer::next(Token &token)
             kind = Token::KW_array;
         else if (Name == "for")
             kind = Token::KW_for;
-        else if (Name == "INC")
-            kind = Token::KW_INC;
+        else if (Name == "iteration")
+            kind = Token::KW_iter;
         else if (Name == "foreach")
             kind = Token:: KW_foreach;
         else if (Name == "in")
             kind = Token::KW_in;
-        else if (Name == "print")
-            kind = Token::KW_print;
         //hanie
 
         else

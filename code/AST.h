@@ -16,7 +16,6 @@ class Logic;
 class Comparison;
 class LogicalExpr;
 class IfStmt;
-class IterStmt;
 class elifStmt;
 //Hana
 class MathFunc;
@@ -34,7 +33,7 @@ class RangeComprehension;
 //Hanie
 class ForStmt;
 class ForeachStmt;
-class INC;
+class IterStmt;
 //Hanie
 
 // ASTVisitor class defines a visitor pattern to traverse the AST
@@ -53,7 +52,7 @@ public:
   virtual void visit(Comparison &) = 0;                // Visit the Comparison node
   virtual void visit(LogicalExpr &) = 0;               // Visit the LogicalExpr node
   virtual void visit(IfStmt &) = 0;                    // Visit the IfStmt node
-  virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node
+  virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node               //Hanie
   virtual void visit(elifStmt &) = 0;                  // Visit the elifStmt node
   virtual void visit(ToInt &) = 0;                     // Visit the ToInt node                   //Hana   
   virtual void visit(ToFloat &) = 0;                   // Visit the ToFloat node                 //Hana   
@@ -66,7 +65,6 @@ public:
   virtual void visit(RangeComprehension &) = 0;        // Visit the RangeComprehension node      //Hana   
   virtual void visit(ForStmt &) = 0;                   //visit the ForStmt node                  //Hanie
   virtual void visit(ForeachStmt &) = 0;               // visit the ForeachStmt node             //Hanie
-  virtual void visit(INC &) = 0;                      // visit the INC node                      //Hnaie
 
 };
 
@@ -575,20 +573,6 @@ public:
   }
 };
 
-class Inc : public AST
-{
-private:
-    Final *Var;   
-public:
-    Inc(Final *V) : Var(V) {}
-
-    Final *getVar() { return Var; }
-
-    virtual void accept(ASTVisitor &V) override
-    {
-        V.visit(*this);
-    }
-};
 
 class IterStmt : public Program
 {

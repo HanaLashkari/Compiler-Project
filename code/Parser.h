@@ -50,7 +50,9 @@ class Parser
     Logic *parseLogic();
     Logic *parseComparison();
     IfStmt *parseIf();
-    IterStmt *parseIter();
+    IterStmt *parseIter();            //Hanie
+    ForStmt  *parseFor();             //Hanie
+    ForeachStmt  *parseForeach();     //Hanie
     Expr *parseMathFunc();           //Hana
     Expr *parseArrayFunc();          //Hana
 

@@ -60,6 +60,29 @@ Program *Parser::parseProgram()
                 goto _error;
             }
             break;
+        //Hanie
+        case Token::KW_for:
+         {
+            ForStmt *F = parseFor();
+            if (F) data.push_back(F);
+           else goto _error;
+           break;
+        }
+        case Token::KW_foreach:
+        {
+            ForeachStmt *fe = parseForeach();
+            if (fe) data.push_back(fe);
+            else goto _error;
+            break;
+        }
+        case Token::KW_iter:
+        {
+           IterStmt *iter = parseIter();
+           if (iter) data.push_back(iter);
+           else goto _error;
+           break;
+        }
+        //Hanie
         default:
             error();
             goto _error;
@@ -220,13 +243,15 @@ Expr *Parser::parseExpr()
         goto _error;
     }
     
-    while (Tok.isOneOf(Token::plus, Token::minus))
+    while (Tok.isOneOf(Token::plus, Token::minus , Token::plus_plus))
     {
         BinaryOp::Operator Op;
         if (Tok.is(Token::plus))
             Op = BinaryOp::Plus;
         else if (Tok.is(Token::minus))
             Op = BinaryOp::Minus;
+        else if (Tok.is(Token::plus_plus))
+            Op = BinaryOp::Plus_Plus;  
         else {
             error();
             goto _error;
@@ -583,60 +608,182 @@ _error:
         advance();
     return nullptr;
 }
+//Hanie
 
-IterStmt *Parser::parseIter()
+ForStmt *Parser::parseFor()
 {
-    llvm::SmallVector<Assignment *, 8> assignments;
-    Logic *Cond;
+    Assignment *Init = nullptr;
+    Logic *Cond = nullptr;
+    Assignment *Inc = nullptr;
+    llvm::SmallVector<Assignment*, 8> body;
 
-    if (expect(Token::KW_loopc)){
+    if (expect(Token::KW_for))
         goto _error;
-    }
-        
+
+    advance();   
+    
+    if (!consume(Token::l_paren)) 
+            goto _error;
+    advance();
+
+    Init = parseAssign();
+    if (!Init) goto _error;
+
+    if (expect(Token::semicolon)) goto _error;
     advance();
 
     Cond = parseLogic();
-    if (Cond == nullptr)
-    {
-        goto _error;
-    }
-    if(expect(Token::colon)){
-        goto _error;
-    }
+    if (!Cond) goto _error;
 
+    if (expect(Token::semicolon)) goto _error;
     advance();
 
-    if (expect(Token::KW_begin)){
-        goto _error;
-    }
+   
+    Inc = parseAssign();
+    if (!Inc) goto _error;
 
+    if (!consume(Token::r_paren)) 
+            goto _error;
     advance();
 
-    while (!Tok.is(Token::KW_end))
-    {
-        Assignment *asgnmnt = parseAssign();
-        if(asgnmnt){
-            assignments.push_back(asgnmnt);
-        }
-        else{
-            goto _error;
-        }
-        
-        if (expect(Token::semicolon))
-        {
-            goto _error;
-        }
+    if (expect(Token::l_brace)) goto _error;
+    advance(); 
 
+   
+    while (!Tok.is(Token::r_brace))
+    {
+        Assignment *A = parseAssign();
+        if (!A) goto _error;
+
+        if (expect(Token::semicolon)) goto _error;
         advance();
-    }
 
-    return new IterStmt(Cond, assignments);
+        body.push_back(A);
+    }
+    advance();
+    return new ForStmt(Init, Cond, Inc, body);
 
 _error:
     while (Tok.getKind() != Token::eoi)
         advance();
     return nullptr;
 }
+
+ForeachStmt* Parser::parseForeach()
+{
+    Final *Var = nullptr;
+    Expr *Array = nullptr;
+    llvm::SmallVector<Assignment*, 8> Body;
+
+   
+    if (expect(Token::KW_foreach)) goto _error;
+    advance(); 
+    
+    if (!consume(Token::l_paren)) 
+            goto _error;
+    advance();
+ 
+    Var = (Final *)parseFinal();
+    if (!Var) 
+        goto _error;
+    advance();
+
+  
+    if (expect(Token::KW_in)) goto _error;
+    advance();
+    
+   
+    Array = parseExpr();
+    if (!Array) goto _error;
+    
+    if (!consume(Token::r_paren))  goto _error;
+    advance();
+    
+    if (expect(Token::l_brace)) goto _error;
+    advance();
+
+   
+    while (!Tok.is(Token::r_brace))
+    {
+        Assignment *A = parseAssign();
+        if (!A) goto _error;
+
+        if (expect(Token::semicolon)) goto _error;
+        advance();
+
+        Body.push_back(A);
+    }
+
+
+    advance();
+
+    return new ForeachStmt(Var, Array, Body);
+
+_error:
+    while (Tok.getKind() != Token::eoi)
+        advance();
+    return nullptr;
+}
+
+IterStmt *Parser::parseIter()
+{
+    Assignment *Init = nullptr;
+    Logic *Cond = nullptr;
+    Assignment *Inc = nullptr;
+    llvm::SmallVector<Assignment*, 8> body;
+
+    if (expect(Token::KW_iter))
+        goto _error;
+
+    advance();   
+    
+    if (!consume(Token::l_paren)) 
+            goto _error;
+    advance();
+
+    Init = parseAssign();
+    if (!Init) goto _error;
+
+    if (expect(Token::semicolon)) goto _error;
+    advance();
+
+    Cond = parseLogic();
+    if (!Cond) goto _error;
+
+    if (expect(Token::semicolon)) goto _error;
+    advance();
+
+   
+    Inc = parseAssign();
+    if (!Inc) goto _error;
+
+    if (!consume(Token::r_paren)) 
+            goto _error;
+    advance();
+
+    if (expect(Token::l_brace)) goto _error;
+    advance(); 
+
+   
+    while (!Tok.is(Token::r_brace))
+    {
+        Assignment *A = parseAssign();
+        if (!A) goto _error;
+
+        if (expect(Token::semicolon)) goto _error;
+        advance();
+
+        body.push_back(A);
+    }
+    advance();
+    return new IterStmt(Init, Cond, Inc, body);
+
+_error:
+    while (Tok.getKind() != Token::eoi)
+        advance();
+    return nullptr;
+}
+//Hanie
 
 
 //Hana

@@ -47,7 +47,7 @@ public:
         l_braket,       // [        //hanie
         r_braket,       // ]        //hanie
         KW_int,         // int
-        KW_array,       //array     //hanie
+        KW_array,       //array   
         KW_if,          // if
         KW_elif,        // elif
         KW_else,        // else
@@ -65,10 +65,9 @@ public:
         KW_index,       // index              //Hana
         KW_find,        // find               //Hana
         KW_for ,        //for                //hanie
-        KW_INC ,        //INC                //hanie
         KW_foreach ,    //foreach            //hanie
         KW_in ,         //in                 //hanie
-        KW_print        //print              //hanie
+        KW_iter,        //iteration          //hanie
     };
 
 private:
