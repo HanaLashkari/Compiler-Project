@@ -83,6 +83,22 @@ Program *Parser::parseProgram()
            break;
         }
         //Hanie
+        //reza
+        case Token::KW_print:
+        {
+            PrintStmt *p = parsePrint();
+            if (p) data.push_back(p);
+            else goto _error;
+            break;
+        }
+        case Token::KW_match:
+        {
+            MatchStmt *m = parseMatch();
+            if (m) data.push_back(m);
+            else goto _error;
+            break;
+        }
+        //reza
         default:
             error();
             goto _error;
@@ -179,7 +195,121 @@ Assignment *Parser::parseAssign()
 {
     Expr *E;
     Final *F;
+    Final *F2;
+    Final *F3;
     Assignment::AssignKind AK;
+
+    //reza: check for special assignment commands first
+    if (Tok.is(Token::KW_ADD))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        F3 = (Final *)(parseFinal());
+        if (F3 == nullptr) goto _error;
+        return new Assignment(F, F2, F3, Assignment::ADD_Assign);
+    }
+    else if (Tok.is(Token::KW_SUB))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        F3 = (Final *)(parseFinal());
+        if (F3 == nullptr) goto _error;
+        return new Assignment(F, F2, F3, Assignment::SUB_Assign);
+    }
+    else if (Tok.is(Token::KW_MUL))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        F3 = (Final *)(parseFinal());
+        if (F3 == nullptr) goto _error;
+        return new Assignment(F, F2, F3, Assignment::MUL_Assign);
+    }
+    else if (Tok.is(Token::KW_DIV))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        F3 = (Final *)(parseFinal());
+        if (F3 == nullptr) goto _error;
+        return new Assignment(F, F2, F3, Assignment::DIV_Assign);
+    }
+    else if (Tok.is(Token::KW_MOD))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        F3 = (Final *)(parseFinal());
+        if (F3 == nullptr) goto _error;
+        return new Assignment(F, F2, F3, Assignment::MOD_Assign);
+    }
+    else if (Tok.is(Token::KW_INC))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        return new Assignment(F, Assignment::INC_Assign);
+    }
+    else if (Tok.is(Token::KW_DEC))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        return new Assignment(F, Assignment::DEC_Assign);
+    }
+    else if (Tok.is(Token::KW_PLE))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        return new Assignment(F, F2, Assignment::PLE_Assign);
+    }
+    else if (Tok.is(Token::KW_MIE))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        return new Assignment(F, F2, Assignment::MIE_Assign);
+    }
+    else if (Tok.is(Token::KW_AND))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        F3 = (Final *)(parseFinal());
+        if (F3 == nullptr) goto _error;
+        return new Assignment(F, F2, F3, Assignment::AND_Assign);
+    }
+    else if (Tok.is(Token::KW_OR))
+    {
+        advance();
+        F = (Final *)(parseFinal());
+        if (F == nullptr) goto _error;
+        F2 = (Final *)(parseFinal());
+        if (F2 == nullptr) goto _error;
+        F3 = (Final *)(parseFinal());
+        if (F3 == nullptr) goto _error;
+        return new Assignment(F, F2, F3, Assignment::OR_Assign);
+    }
+    //reza
 
     F = (Final *)(parseFinal());
     if (F == nullptr)
@@ -361,6 +491,26 @@ Expr *Parser::parseFinal()
         }
         if (!consume(Token::r_paren))
             break;
+        break;
+    //Hana: handle math and array functions
+    case Token::KW_to_int:
+    case Token::KW_to_float:
+    case Token::KW_to_bool:
+    case Token::KW_abs:
+        Res = parseMathFunc();
+        if (!Res)
+            goto _error;
+        break;
+    case Token::KW_length:
+    case Token::KW_max:
+    case Token::KW_index:
+    case Token::KW_find:
+    case Token::l_braket:  // RangeComprehension
+        Res = parseArrayFunc();
+        if (!Res)
+            goto _error;
+        break;
+    //Hana
     default:
         error();
         goto _error;
@@ -792,7 +942,7 @@ Expr *Parser::parseMathFunc()
 {
     Expr *Arg = nullptr;
 
-    if (Tok.is(Token::KW_toInt))
+    if (Tok.is(Token::KW_to_int))
     {
         advance();
         if (!consume(Token::l_paren)) 
@@ -804,7 +954,7 @@ Expr *Parser::parseMathFunc()
             goto _error;
         return new ToInt(Arg);
     }
-    else if (Tok.is(Token::KW_toFloat))
+    else if (Tok.is(Token::KW_to_float))
     {
         advance();
         if (!consume(Token::l_paren)) 
@@ -816,7 +966,7 @@ Expr *Parser::parseMathFunc()
             goto _error;
         return new ToFloat(Arg);
     }
-    else if (Tok.is(Token::KW_toBool))
+    else if (Tok.is(Token::KW_to_bool))
     {
         advance();
         if (!consume(Token::l_paren)) 
@@ -952,3 +1102,355 @@ Expr *Parser::parseArrayFunc()
 }
 
 //Hana
+
+//reza
+PrintStmt *Parser::parsePrint()
+{
+    Expr *E = nullptr;
+
+    if (expect(Token::KW_print))
+        goto _error;
+    
+    advance();
+
+    if (expect(Token::l_paren))
+        goto _error;
+    
+    advance();
+
+    E = parseExpr();
+    if (!E)
+        goto _error;
+
+    if (expect(Token::r_paren))
+        goto _error;
+    
+    advance();
+
+    if (expect(Token::semicolon))
+        goto _error;
+
+    return new PrintStmt(E);
+
+_error:
+    while (Tok.getKind() != Token::eoi)
+        advance();
+    return nullptr;
+}
+
+MatchStmt *Parser::parseMatch()
+{
+    Expr *MatchExpr = nullptr;
+    llvm::SmallVector<CaseStmt *, 8> Cases;
+    llvm::SmallVector<Assignment *, 8> DefaultAssignments;
+    bool HasDefault = false;
+    bool DefaultHasBreak = false;
+
+    if (expect(Token::KW_match))
+        goto _error;
+    
+    advance();
+
+    if (expect(Token::l_paren))
+        goto _error;
+    
+    advance();
+
+    MatchExpr = parseExpr();
+    if (!MatchExpr)
+        goto _error;
+
+    if (expect(Token::r_paren))
+        goto _error;
+    
+    advance();
+
+    if (expect(Token::l_brace))
+        goto _error;
+    
+    advance();
+
+    // Parse cases
+    while (Tok.is(Token::KW_case))
+    {
+        advance(); // consume 'case'
+
+        Expr *CaseValue = parseExpr();
+        if (!CaseValue)
+            goto _error;
+
+        if (expect(Token::colon))
+            goto _error;
+        
+        advance();
+
+        if (expect(Token::l_brace))
+            goto _error;
+        
+        advance();
+
+        llvm::SmallVector<Assignment *, 8> CaseAssignments;
+        bool HasBreak = false;
+
+        while (!Tok.is(Token::r_brace))
+        {
+            Assignment *A = parseAssign();
+            if (!A)
+                goto _error;
+
+            if (expect(Token::semicolon))
+                goto _error;
+            
+            advance();
+
+            CaseAssignments.push_back(A);
+        }
+
+        advance(); // consume '}'
+
+        // Check for break
+        if (Tok.is(Token::KW_break))
+        {
+            HasBreak = true;
+            advance();
+            if (expect(Token::semicolon))
+                goto _error;
+            advance();
+        }
+
+        CaseStmt *Case = new CaseStmt(CaseValue, CaseAssignments, HasBreak);
+        Cases.push_back(Case);
+    }
+
+    // Parse default case if exists
+    if (Tok.is(Token::KW_default))
+    {
+        HasDefault = true;
+        advance();
+
+        if (expect(Token::colon))
+            goto _error;
+        
+        advance();
+
+        if (expect(Token::l_brace))
+            goto _error;
+        
+        advance();
+
+        while (!Tok.is(Token::r_brace))
+        {
+            Assignment *A = parseAssign();
+            if (!A)
+                goto _error;
+
+            if (expect(Token::semicolon))
+                goto _error;
+            
+            advance();
+
+            DefaultAssignments.push_back(A);
+        }
+
+        advance(); // consume '}'
+
+        // Check for break
+        if (Tok.is(Token::KW_break))
+        {
+            DefaultHasBreak = true;
+            advance();
+            if (expect(Token::semicolon))
+                goto _error;
+            advance();
+        }
+    }
+
+    if (expect(Token::r_brace))
+        goto _error;
+    
+    advance();
+
+    return new MatchStmt(MatchExpr, Cases, DefaultAssignments, HasDefault, DefaultHasBreak);
+
+_error:
+    while (Tok.getKind() != Token::eoi)
+        advance();
+    return nullptr;
+}
+//reza
+
+//reza
+PrintStmt *Parser::parsePrint()
+{
+    Expr *E = nullptr;
+
+    if (expect(Token::KW_print))
+        goto _error;
+    
+    advance();
+
+    if (expect(Token::l_paren))
+        goto _error;
+    
+    advance();
+
+    E = parseExpr();
+    if (!E)
+        goto _error;
+
+    if (expect(Token::r_paren))
+        goto _error;
+    
+    advance();
+
+    if (expect(Token::semicolon))
+        goto _error;
+
+    return new PrintStmt(E);
+
+_error:
+    while (Tok.getKind() != Token::eoi)
+        advance();
+    return nullptr;
+}
+
+MatchStmt *Parser::parseMatch()
+{
+    Expr *MatchExpr = nullptr;
+    llvm::SmallVector<CaseStmt *, 8> Cases;
+    llvm::SmallVector<Assignment *, 8> DefaultAssignments;
+    bool HasDefault = false;
+    bool DefaultHasBreak = false;
+
+    if (expect(Token::KW_match))
+        goto _error;
+    
+    advance();
+
+    if (expect(Token::l_paren))
+        goto _error;
+    
+    advance();
+
+    MatchExpr = parseExpr();
+    if (!MatchExpr)
+        goto _error;
+
+    if (expect(Token::r_paren))
+        goto _error;
+    
+    advance();
+
+    if (expect(Token::l_brace))
+        goto _error;
+    
+    advance();
+
+    // Parse cases
+    while (Tok.is(Token::KW_case))
+    {
+        advance(); // consume 'case'
+
+        Expr *CaseValue = parseExpr();
+        if (!CaseValue)
+            goto _error;
+
+        if (expect(Token::colon))
+            goto _error;
+        
+        advance();
+
+        if (expect(Token::l_brace))
+            goto _error;
+        
+        advance();
+
+        llvm::SmallVector<Assignment *, 8> CaseAssignments;
+        bool HasBreak = false;
+
+        while (!Tok.is(Token::r_brace))
+        {
+            Assignment *A = parseAssign();
+            if (!A)
+                goto _error;
+
+            if (expect(Token::semicolon))
+                goto _error;
+            
+            advance();
+
+            CaseAssignments.push_back(A);
+        }
+
+        advance(); // consume '}'
+
+        // Check for break
+        if (Tok.is(Token::KW_break))
+        {
+            HasBreak = true;
+            advance();
+            if (expect(Token::semicolon))
+                goto _error;
+            advance();
+        }
+
+        CaseStmt *Case = new CaseStmt(CaseValue, CaseAssignments, HasBreak);
+        Cases.push_back(Case);
+    }
+
+    // Parse default case if exists
+    if (Tok.is(Token::KW_default))
+    {
+        HasDefault = true;
+        advance();
+
+        if (expect(Token::colon))
+            goto _error;
+        
+        advance();
+
+        if (expect(Token::l_brace))
+            goto _error;
+        
+        advance();
+
+        while (!Tok.is(Token::r_brace))
+        {
+            Assignment *A = parseAssign();
+            if (!A)
+                goto _error;
+
+            if (expect(Token::semicolon))
+                goto _error;
+            
+            advance();
+
+            DefaultAssignments.push_back(A);
+        }
+
+        advance(); // consume '}'
+
+        // Check for break
+        if (Tok.is(Token::KW_break))
+        {
+            DefaultHasBreak = true;
+            advance();
+            if (expect(Token::semicolon))
+                goto _error;
+            advance();
+        }
+    }
+
+    if (expect(Token::r_brace))
+        goto _error;
+    
+    advance();
+
+    return new MatchStmt(MatchExpr, Cases, DefaultAssignments, HasDefault, DefaultHasBreak);
+
+_error:
+    while (Tok.getKind() != Token::eoi)
+        advance();
+    return nullptr;
+}
+//reza

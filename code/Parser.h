@@ -55,6 +55,8 @@ class Parser
     ForeachStmt  *parseForeach();     //Hanie
     Expr *parseMathFunc();           //Hana
     Expr *parseArrayFunc();          //Hana
+    PrintStmt *parsePrint();         //reza
+    MatchStmt *parseMatch();         //reza
 
 public:
     // initializes all members and retrieves the first token

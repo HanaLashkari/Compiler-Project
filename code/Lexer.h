@@ -51,9 +51,6 @@ public:
         KW_if,          // if      //hanie
         KW_else_if,     // else if //hanie
         KW_else,        // else    //hanie
-        KW_begin,       // begin
-        KW_end,         // end
-        KW_loopc,       // loopc
         KW_and,         // and
         KW_or,          // or
         KW_to_int,      // to_int             //Hana
@@ -68,6 +65,26 @@ public:
         KW_foreach ,    //foreach            //hanie
         KW_in ,         //in                 //hanie
         KW_iter,        //iteration          //hanie
+        KW_print,       //print              //reza
+        KW_var,         //var                //reza
+        KW_float,       //float              //reza
+        KW_bool,        //bool               //reza
+        KW_ADD,         //ADD                //reza
+        KW_SUB,         //SUB                //reza
+        KW_MUL,         //MUL                //reza
+        KW_DIV,         //DIV                //reza
+        KW_MOD,         //MOD                //reza
+        KW_INC,         //INC                //reza
+        KW_DEC,         //DEC                //reza
+        KW_PLE,         //PLE                //reza
+        KW_MIE,         //MIE                //reza
+        KW_AND,         //AND                //reza
+        KW_OR,          //OR                 //reza
+        KW_match,       //match              //reza
+        KW_case,        //case               //reza
+        KW_default,     //default            //reza
+        KW_break,       //break              //reza
+        minus_minus,    //--                 //reza
     };
 
 private:

@@ -15,6 +15,11 @@ class Assignment;
 class Logic;
 class Comparison;
 class LogicalExpr;
+class IfStmt;
+class elifStmt;
+class PrintStmt;        //reza
+class MatchStmt;        //reza
+class CaseStmt;         //reza
 //Hana
 class MathFunc;
 class ToInt;
@@ -52,6 +57,9 @@ public:
   virtual void visit(Logic &) {}                       // Visit the Logic node
   virtual void visit(Comparison &) = 0;                // Visit the Comparison node
   virtual void visit(LogicalExpr &) = 0;               // Visit the LogicalExpr node
+  virtual void visit(IfStmt &) = 0;                    // Visit the IfStmt node
+  virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node               //Hanie
+  virtual void visit(elifStmt &) = 0;                  // Visit the elifStmt node
   virtual void visit(ToInt &) = 0;                     // Visit the ToInt node                   //Hana   
   virtual void visit(ToFloat &) = 0;                   // Visit the ToFloat node                 //Hana   
   virtual void visit(ToBool &) = 0;                    // Visit the ToBool node                  //Hana   
@@ -65,8 +73,11 @@ public:
   virtual void visit(ForeachStmt &) = 0;               // visit the ForeachStmt node             //Hanie
   virtual void visit(IfStmt &) = 0;                    // Visit the IfStmt node                  //Hanie
   virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node               //Hanie
-  virtual void visit(ElseifStmt &) = 0;                  // Visit the elifStmt node             //Hanie
-  virtual void visit(ElseStmt &) = 0;                  // Visit the elifStmt node             //Han
+  virtual void visit(ElseifStmt &) = 0;                // Visit the elifStmt node             //Hanie
+  virtual void visit(ElseStmt &) = 0;                  // Visit the elifStmt node             //Hanie
+  virtual void visit(PrintStmt &) = 0;                 // visit the PrintStmt node               //reza
+  virtual void visit(MatchStmt &) = 0;                 // visit the MatchStmt node               //reza
+  virtual void visit(CaseStmt &) = 0;                  // visit the CaseStmt node                //reza
 
 };
 
@@ -216,21 +227,39 @@ class Assignment : public Program
     Star_assign,    // *=
     Slash_assign,   // /=
     Mod_assign,     // %=
-    Exp_assign      // ^=
+    Exp_assign,     // ^=
+    ADD_Assign,     // ADD x y z (x = y + z)  //reza
+    SUB_Assign,     // SUB x y z (x = y - z)  //reza
+    MUL_Assign,     // MUL x y z (x = y * z)  //reza
+    DIV_Assign,     // DIV x y z (x = y / z)  //reza
+    MOD_Assign,     // MOD x y z (x = y % z)  //reza
+    INC_Assign,     // INC x (x++)            //reza
+    DEC_Assign,     // DEC x (x--)            //reza
+    PLE_Assign,     // PLE x y (x = x + y)   //reza
+    MIE_Assign,     // MIE x y (x = x - y)   //reza
+    AND_Assign,     // AND x y z (x = y & z) //reza
+    OR_Assign       // OR x y z (x = y | z)  //reza
 };
 private:
   Final *Left;                             // Left-hand side Final (identifier)
-  Expr *Right;                              // Right-hand side expression
+  Expr *Right;                              // Right-hand side expression (for binary ops)
+  Final *Right2;                            // Second right operand (for ADD, SUB, etc.)
+  Final *Right3;                             // Third right operand (for ADD, SUB, MUL, DIV, MOD, AND, OR)
   AssignKind AK;                            // Kind of assignment
 
 public:
-  Assignment(Final *L, Expr *R, AssignKind AK) : Left(L), Right(R), AK(AK) {}
+  Assignment(Final *L, Expr *R, AssignKind AK) : Left(L), Right(R), Right2(nullptr), Right3(nullptr), AK(AK) {}
+  Assignment(Final *L, Final *R1, Final *R2, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(R2), AK(AK) {} // for ADD, SUB, MUL, DIV, MOD, AND, OR
+  Assignment(Final *L, Final *R1, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(nullptr), AK(AK) {} // for PLE, MIE
+  Assignment(Final *L, AssignKind AK) : Left(L), Right(nullptr), Right2(nullptr), Right3(nullptr), AK(AK) {} // for INC, DEC
 
   Final *getLeft() { return Left; }
 
   Expr *getRight() { return Right; }
-
-  AssignKind getAssignKind() { return AK; }
+  
+  Final *getRight2() { return Right2; }
+  
+  Final *getRight3() { return Right3; }
 
   virtual void accept(ASTVisitor &V) override
   {
@@ -461,11 +490,11 @@ public:
 
 //Hana
 
-//Hanie
-class ForStmt : public Program
-{
-  using assignmentsVector = llvm::SmallVector<Assignment *, 8>
 
+//Hanie
+class ForStmt : public Program 
+{
+using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
 private:
   Assignment *Init;         
   Logic *Cond;              
@@ -616,8 +645,86 @@ public:
     }
 };
 
-
-
 //Hanie
+
+//reza
+class PrintStmt : public Program
+{
+private:
+  Expr *Value;                              // Expression to print
+
+public:
+  PrintStmt(Expr *V) : Value(V) {}
+
+  Expr *getValue() { return Value; }
+
+  virtual void accept(ASTVisitor &V) override
+  {
+    V.visit(*this);
+  }
+};
+
+class CaseStmt : public AST
+{
+  using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+
+private:
+  Expr *CaseValue;                          // Value to match
+  assignmentsVector Assignments;            // Statements in this case
+  bool HasBreak;                            // Whether case has break
+
+public:
+  CaseStmt(Expr *Val, llvm::SmallVector<Assignment *, 8> Assigns, bool Break = false)
+      : CaseValue(Val), Assignments(Assigns), HasBreak(Break) {}
+
+  Expr *getCaseValue() { return CaseValue; }
+  
+  bool getHasBreak() { return HasBreak; }
+
+  assignmentsVector::const_iterator begin() { return Assignments.begin(); }
+  assignmentsVector::const_iterator end() { return Assignments.end(); }
+
+  virtual void accept(ASTVisitor &V) override
+  {
+    V.visit(*this);
+  }
+};
+
+class MatchStmt : public Program
+{
+  using caseVector = llvm::SmallVector<CaseStmt *, 8>;
+  using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+
+private:
+  Expr *MatchExpr;                          // Expression to match
+  caseVector Cases;                          // List of case statements
+  assignmentsVector DefaultAssignments;     // Default case assignments
+  bool HasDefault;                          // Whether default case exists
+  bool DefaultHasBreak;                     // Whether default has break
+
+public:
+  MatchStmt(Expr *Expr, llvm::SmallVector<CaseStmt *, 8> Cases,
+            llvm::SmallVector<Assignment *, 8> Default = llvm::SmallVector<Assignment *, 8>(),
+            bool HasDef = false, bool DefBreak = false)
+      : MatchExpr(Expr), Cases(Cases), DefaultAssignments(Default),
+        HasDefault(HasDef), DefaultHasBreak(DefBreak) {}
+
+  Expr *getMatchExpr() { return MatchExpr; }
+
+  caseVector::const_iterator begin() { return Cases.begin(); }
+  caseVector::const_iterator end() { return Cases.end(); }
+
+  assignmentsVector::const_iterator beginDefault() { return DefaultAssignments.begin(); }
+  assignmentsVector::const_iterator endDefault() { return DefaultAssignments.end(); }
+
+  bool getHasDefault() { return HasDefault; }
+  bool getDefaultHasBreak() { return DefaultHasBreak; }
+
+  virtual void accept(ASTVisitor &V) override
+  {
+    V.visit(*this);
+  }
+};
+//reza
 
 #endif

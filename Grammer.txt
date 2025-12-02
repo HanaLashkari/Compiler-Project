@@ -1,24 +1,5 @@
-// Hana
-Math_Func -> ToInt | ToFloat | ToBool | ABS
-ToInt > to_int(expr) 
-ToFloat -> to_float(expr) 
-ToBool -> to_bool(expr) 
-ABS -> abs(num)
-
-Array_Func -> Length | RangeComprehensions | Max | Index | Find
-Length-> length(arr) 
-RangeComprehensions -> [expr for Ident in arr if logicalExpr] 
-Max -> max(arr) 
-Index -> index(arr, intdig) 
-Find -> find(arr, logicalExpr) 
-// Hana
-
-
 #################################################################
-letter : a | . . . | z | A | . . . | Z
-digit : 0 | . . . | 9
-number : digit digit*
-assignOp : −= | /= | *= | += | %= | ^= | =
+
 relop : <= | < | > | >= | == | ! =
 letdig : (digit | letter)*
 Ident : letter letdig
@@ -44,50 +25,27 @@ assignList : (assignStmt)*
 assignStmt : Ident assignOp expr;
 logicalExpr : comparison ((and | or) comparison)*
 comparison : expr relop expr | ( logicalExpr )
+#################################################################
+#################################################################
+
+letter : a | . . . | z | A | . . . | Z
+digit : 0 | . . . | 9
+number : digit digit*
+assignOp : −= | /= | *= | += | %= | ^= | =
+
 expr : term ((+| - ) term)*
 term : factor ((* | / | %) factor)*
 factor : final (^ final)*
 final : ( expr ) | Ident | number
-#################################################################
-#################################################################
- //reza
-//print
- Identifier_A ->
-	letter |
-	letter Identifier_B
 
+program : (varDecl | ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt | Math_Func | Array_Func)*
 
-Identifier_B ->
-	digit  |
-	letter | 
-	digit  Identifier_B |
-	letter Identifier_B
-
-
-Print ->
-	"print(" Identifier_A ");"
-
-//comment
-Comment ->
-	"/*" CommentBody
-
-
-CommentBody ->
-	"*/"
-	digit  CommentBody |
-	letter CommentBody |
-
-
-// انتساب متغییر  
-//متغییر های خاص مثل  فور  نمیتواند به عنولن اسم استفاده شود (انجام نشده)
-//
 IdentifierC ->
         StartChar IdentifierTail
 
 
 StartChar ->
         letter
-
 
 
 IdentifierTail ->
@@ -116,10 +74,6 @@ Type ->
       | "bool"
       | "array"
 
-
-
-		//انتساب متغییر
-//تغییر اساین 
 assignStmt ->
        	Identifier assignOp expr
       | ADD_Assign
@@ -150,9 +104,7 @@ DIV_Assign ->
 
 //x=y%z
 MOD_Assign ->
-        "MOD" Identifier Identifier Identifier
-
-//تک عملوندی		
+        "MOD" Identifier Identifier Identifier		
 
 //x++
 INC_Assign ->
@@ -160,8 +112,6 @@ INC_Assign ->
 //x--      
 DEC_Assign ->
         "DEC" Identifier
-//دو عملوندی 
-
 //x=x+y
 PLE_Assign ->
         "PLE" Identifier Identifier
@@ -169,7 +119,6 @@ PLE_Assign ->
 MIE_Assign ->
         "MIE" Identifier Identifier
 
-//عملیات بولین
 //x=y&z
 AND_Assign ->
         "AND" Identifier Identifier Identifier
@@ -178,63 +127,70 @@ AND_Assign ->
         "OR" Identifier Identifier Identifier
 
 
-//pattern matching not complite
-// ---------- Parser rules (match / pattern) ----------
-matchStmt
-    : 'match' expr '{' matchArm ( ',' matchArm )* ( ',' )? '}' 
+Math_Func -> ToInt | ToFloat | ToBool | ABS
+ToInt -> "to_int" "(" expr ")"
+ToFloat -> "to_float" "(" expr ")"
+ToBool -> "to_bool" "(" expr ")"
+ABS -> "abs" "(" expr ")"
+
+Array_Func -> Length | RangeComprehensions | Max | Index | Find
+Length -> "length" "(" IdentifierC ")"
+RangeComprehensions -> "[" expr "for" IdentifierC "in" IdentifierC "if" logicalExpr "]"
+Max -> "max" "(" IdentifierC ")"
+Index -> "index" "(" IdentifierC "," expr ")"
+Find -> "find" "(" IdentifierC "," logicalExpr ")"
+
+//print
+ Identifier_A ->
+	letter |
+	letter Identifier_B
+
+
+Identifier_B ->
+	digit  |
+	letter | 
+	digit  Identifier_B |
+	letter Identifier_B
+
+
+Print ->
+	"print(" Identifier_A ");"
+
+//comment
+Comment ->
+	"/*" CommentBody
+
+
+CommentBody ->
+	"*/"
+	digit  CommentBody |
+	letter CommentBody |
+
+
+
+//pattern matching (switch-case style)
+matchStmt ->
+    "match" "(" expr ")" "{" caseList defaultCase "}"
+    | "match" "(" expr ")" "{" caseList "}"
     ;
 
-matchArm
-    : pattern ( 'if' logicalExpr )? '->' stmtBlock
+caseList ->
+    caseStmt
+    | caseStmt caseList
     ;
 
-// pattern: OR-pattern با پشتیبانی از wildcard، literal، bind
-pattern
-    : patternPrimary ( '|' patternPrimary )*
+caseStmt ->
+    "case" caseValue ":" "{" assignList "}"
+    | "case" caseValue ":" "{" assignList "}" "break" ";"
     ;
 
-patternPrimary
-    : '_'                           // wildcard
-    | literal                       // 0, "str", true/false
-    | IDENT                         // bind به یک متغیر
-    | '(' patternList? ')'          // tuple pattern: (p1, p2)
-    | '[' patternList? ']'          // array pattern: [p1, p2]
-    | NUMBER '..' NUMBER            // range: 1..5
+caseValue ->
+    expr
+    | number
+    | IdentifierC
     ;
 
-patternList
-    : pattern ( ',' pattern )*
-    ;
-
-// stmtBlock: همانطور که در گرامرت هست می‌تواند یک statement یا بلوک begin..end باشد
-stmtBlock
-    : 'begin' stmt* 'end'
-    | stmt
-    ;
-
-// نمونهٔ سادهٔ stmt و expr (در صورتیکه در گرامر کلی موجود نیستند)
-stmt
-    : assignmentStmt ';'
-    | callStmt ';'
-    ;
-
-assignmentStmt
-    : IDENT assignOp expr
-    ;
-
-callStmt
-    : IDENT '(' (expr (',' expr)*)? ')'
-    ;
-
-// expr و logicalExpr را با گرامر فعلی‌ات جایگزین کن
-logicalExpr
-    : expr ( ('and' | 'or') expr )*
-    ;
-
-expr
-    : expr ('+'|'-') expr
-    | expr ('*'|'/'|'%') expr
-    | '(' expr ')'
-    | NUMBER
-    | IDENT
+defaultCase ->
+    "default" ":" "{" assignList "}"
+    | "default" ":" "{" assignList "}" "break" ";"
     ;

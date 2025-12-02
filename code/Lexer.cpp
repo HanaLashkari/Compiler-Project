@@ -22,7 +22,7 @@ namespace charinfo
     LLVM_READNONE inline bool isSpecialSign(char c)
     {                                                                     //hanie
         return c == '/' || c == '%' || c == '-' || c == '+' || c == '^' || c == '++' ||
-               c == '*' || c == '<' || c == '>' || c == '=' || c == '!';
+                || c == '--' || c == '*' || c == '<' || c == '>' || c == '=' || c == '!';
     }
 }
 
@@ -32,6 +32,26 @@ void Lexer::next(Token &token)
     {
         ++BufferPtr;
     }
+    
+    //reza: handle comments /* ... */
+    if (*BufferPtr == '/' && *(BufferPtr + 1) == '*')
+    {
+        BufferPtr += 2; // skip /*
+        while (*BufferPtr)
+        {
+            if (*BufferPtr == '*' && *(BufferPtr + 1) == '/')
+            {
+                BufferPtr += 2; // skip */
+                // recursively call next to get the next token after comment
+                return next(token);
+            }
+            ++BufferPtr;
+        }
+        // if we reach here, comment was not closed
+        token.Kind = Token::unknown;
+        return;
+    }
+    
     // make sure we didn't reach the end of input
     if (!*BufferPtr)
     {
@@ -46,24 +66,56 @@ void Lexer::next(Token &token)
             ++end;
         llvm::StringRef Name(BufferPtr, end - BufferPtr);
         Token::TokenKind kind;
-        if (Name == "int")
+
+//reza
+        if (Name == "print")
+            kind = Token::KW_print;
+        else if (Name == "var")
+            kind = Token::KW_var;
+        else if (Name == "int")
             kind = Token::KW_int;
-        else if (Name == "if")         //hanie
-            kind = Token::KW_if;  
-        else if (Name == "else_if")    //hanie
-            kind = Token::KW_else_if;  
-        else if (Name == "else")      //hanie
-            kind = Token::KW_else;
-        else if (Name == "begin")
-            kind = Token::KW_begin;
-        else if (Name == "end")
-            kind = Token::KW_end;
-        else if (Name == "loopc")
-            kind = Token::KW_loopc;
+        else if (Name == "float")
+            kind = Token::KW_float;
+        else if (Name == "bool")
+            kind = Token::KW_bool;
+        else if (Name == "array")
+            kind = Token::KW_array;
+        else if (Name == "ADD")
+            kind = Token::KW_ADD;
+        else if (Name == "SUB")
+            kind = Token::KW_SUB;
+        else if (Name == "MUL")
+            kind = Token::KW_MUL;
+        else if (Name == "DIV")
+            kind = Token::KW_DIV;
+        else if (Name == "MOD")
+            kind = Token::KW_MOD;
+        else if (Name == "INC")
+            kind = Token::KW_INC;
+        else if (Name == "DEC")
+            kind = Token::KW_DEC;
+        else if (Name == "PLE")
+            kind = Token::KW_PLE;
+        else if (Name == "MIE")
+            kind = Token::KW_MIE;
+        else if (Name == "AND")
+            kind = Token::KW_AND;
+        else if (Name == "OR")
+            kind = Token::KW_OR;
+        else if (Name == "match")
+            kind = Token::KW_match;
+        else if (Name == "case")
+            kind = Token::KW_case;
+        else if (Name == "default")
+            kind = Token::KW_default;
+        else if (Name == "break")
+            kind = Token::KW_break;
         else if (Name == "and")
             kind = Token::KW_and;
         else if (Name == "or")
             kind = Token::KW_or;
+        //reza
+
 
         //Hana
         else if (Name == "to_int")
@@ -85,8 +137,6 @@ void Lexer::next(Token &token)
         //Hana
         
         //hanie
-        else if (Name == "array")
-            kind = Token::KW_array;
         else if (Name == "for")
             kind = Token::KW_for;
         else if (Name == "iteration")
@@ -95,7 +145,14 @@ void Lexer::next(Token &token)
             kind = Token:: KW_foreach;
         else if (Name == "in")
             kind = Token::KW_in;
+        else if (Name == "if")       
+            kind = Token::KW_if;  
+        else if (Name == "else_if")   
+            kind = Token::KW_else_if;  
+        else if (Name == "else")   
+            kind = Token::KW_else;
         //hanie
+        
 
         else
             kind = Token::ident;
@@ -149,6 +206,8 @@ void Lexer::next(Token &token)
             kind = Token::plus;
         else if (Sign == "++")   //hanie
             kind = Token::plus_plus;
+        else if (Sign == "--")   //reza
+            kind = Token::minus_minus;
         else if (Sign == "-")
             kind = Token::minus;
         else if (Sign == "*")
@@ -170,9 +229,9 @@ void Lexer::next(Token &token)
     {
         switch (*BufferPtr)
         {
-#define CASE(ch, tok)                         \
-    case ch:                                  \
-        formToken(token, BufferPtr + 1, tok); \
+#define CASE(ch, tok)                         
+    case ch:                                  
+        formToken(token, BufferPtr + 1, tok); 
         break
             CASE('(', Token::l_paren);
             CASE(')', Token::r_paren);
