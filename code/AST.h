@@ -572,7 +572,7 @@ public:
 class IfStmt : public Program
 {
     using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
-    using ElifVector        = llvm::SmallVector<elifStmt *, 8>;
+    using ElifVector        = llvm::SmallVector<ElseifStmt *, 8>;
 
 private:
     Logic *Cond;                  
@@ -584,7 +584,7 @@ public:
     IfStmt(
         Logic *Cond,
         llvm::SmallVector<Assignment *, 8> IfBody,
-        llvm::SmallVector<elifStmt *, 8>; Elifs = {},
+        llvm::SmallVector<ElseifStmt *, 8>; Elifs = {},
         ElseStmt *ElseBlock = nullptr
     )
         : Cond(Cond),
