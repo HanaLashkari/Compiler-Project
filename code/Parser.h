@@ -49,7 +49,7 @@ class Parser
     Expr *parseFactor();
     Logic *parseLogic();
     Logic *parseComparison();
-    IfStmt *parseIf();
+    IfStmt *parseIf();                //Hanie
     IterStmt *parseIter();            //Hanie
     ForStmt  *parseFor();             //Hanie
     ForeachStmt  *parseForeach();     //Hanie
