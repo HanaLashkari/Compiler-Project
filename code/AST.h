@@ -15,8 +15,6 @@ class Assignment;
 class Logic;
 class Comparison;
 class LogicalExpr;
-class IfStmt;
-class elifStmt;
 class PrintStmt;        //reza
 class MatchStmt;        //reza
 class CaseStmt;         //reza
@@ -57,9 +55,6 @@ public:
   virtual void visit(Logic &) {}                       // Visit the Logic node
   virtual void visit(Comparison &) = 0;                // Visit the Comparison node
   virtual void visit(LogicalExpr &) = 0;               // Visit the LogicalExpr node
-  virtual void visit(IfStmt &) = 0;                    // Visit the IfStmt node
-  virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node               //Hanie
-  virtual void visit(elifStmt &) = 0;                  // Visit the elifStmt node
   virtual void visit(ToInt &) = 0;                     // Visit the ToInt node                   //Hana   
   virtual void visit(ToFloat &) = 0;                   // Visit the ToFloat node                 //Hana   
   virtual void visit(ToBool &) = 0;                    // Visit the ToBool node                  //Hana   
@@ -72,9 +67,9 @@ public:
   virtual void visit(ForStmt &) = 0;                   //visit the ForStmt node                  //Hanie
   virtual void visit(ForeachStmt &) = 0;               // visit the ForeachStmt node             //Hanie
   virtual void visit(IfStmt &) = 0;                    // Visit the IfStmt node                  //Hanie
-  virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node               //Hanie
-  virtual void visit(ElseifStmt &) = 0;                // Visit the elifStmt node             //Hanie
-  virtual void visit(ElseStmt &) = 0;                  // Visit the elifStmt node             //Hanie
+  virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node                //Hanie
+  virtual void visit(ElseifStmt &) = 0;                // Visit the elifStmt node                //Hanie
+  virtual void visit(ElseStmt &) = 0;                  // Visit the elseStmt node                //Hanie
   virtual void visit(PrintStmt &) = 0;                 // visit the PrintStmt node               //reza
   virtual void visit(MatchStmt &) = 0;                 // visit the MatchStmt node               //reza
   virtual void visit(CaseStmt &) = 0;                  // visit the CaseStmt node                //reza
@@ -574,7 +569,7 @@ public:
   }
 };
 
-class IfStmt : public AST
+class IfStmt : public Program
 {
     using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
     using ElifVector        = llvm::SmallVector<elifStmt *, 8>;

@@ -610,155 +610,120 @@ _error:
     return nullptr;
 }
 
+//Hanie
 IfStmt *Parser::parseIf()
 {
-    llvm::SmallVector<Assignment *, 8> ifAssignments;
-    llvm::SmallVector<Assignment *, 8> elseAssignments;
-    llvm::SmallVector<elifStmt *, 8> elifStmts;
-    Logic *Cond;
-    Assignment *ifAsgnmnt;
-    Assignment *elseAssignment;
-
+    llvm::SmallVector<Assignment*, 8> ifAssignments;
+    llvm::SmallVector<ElseifStmt*, 8> elifStmts;
+    ElseStmt *elseBlock = nullptr;
+   
     haveElse = false;
 
     if (expect(Token::KW_if)){
         goto _error;
     }
-
     advance();
 
-    Cond = parseLogic();
-    if (Cond == nullptr)
-    {
-        goto _error;
+    if (!consume(Token::l_paren)) {
+        goto _error;{}
     }
-
-    if (expect(Token::colon)){
-        goto _error;
-    }
-        
     advance();
 
-    if (expect(Token::KW_begin)){
-        goto _error;
-    }
-
+    Logic *Cond = parseLogic();
+    if (!Cond) goto _error;
     advance();
     
-    while (!Tok.is(Token::KW_end))
-    {
-        ifAsgnmnt = parseAssign();
-        if(ifAsgnmnt)
-           ifAssignments.push_back(ifAsgnmnt);
-        else
-            goto _error;
-        
-        if (expect(Token::semicolon))
-        {
-            goto _error;
-        }
+    if (!consume(Token::r_paren)) {
+        goto _error;{}
+    }
+    advance();
 
+    if (expect(Token::l_brace)) goto _error;
+    advance();
+
+    while (!Tok.is(Token::r_brace))
+    {
+        Assignment *A = parseAssign();
+        if (!A) goto _error;
+        if (expect(Token::semicolon)) goto _error;
         advance();
+        ifAssignments.push_back(A);
     }
 
     advance();
 
-    while (Tok.is(Token::KW_elif)) {
+    while (Tok.is(Token::KW_else_if)) {
+        advance();
 
+        if (!consume(Token::l_paren)) {
+           goto _error;{}
+        }
         advance();
         
-        elifStmt *elif;
-        llvm::SmallVector<Assignment *, 8> elifAssignments;
-        Logic *Cond;
-        Assignment *elifAssignment;
-
-        Cond = parseLogic();
-        if (Cond == nullptr)
-        {
-            goto _error;
-        }
-
-        if (expect(Token::colon)){
-            goto _error;
-        }
+        Logic *elifCond = parseLogic();
+        if (!elifCond) goto _error;
 
         advance();
-
-        if (expect(Token::KW_begin)){
-            goto _error;
+    
+        if (!consume(Token::r_paren)) {
+            goto _error;{}
         }
-
         advance();
 
-        while (!Tok.is(Token::KW_end))
+        if (expect(Token::l_brace)) {
+            goto _error;
+        }
+        advance();
+
+        llvm::SmallVector<Assignment*,8> elifAssignments;
+
+        while (!Tok.is(Token::r_brace))
         {
-            elifAssignment = parseAssign();
-
-            if (elifAssignment)
-            {
-                elifAssignments.push_back(elifAssignment);                
-            }
-            else
-                goto _error;
-            
-            if (expect(Token::semicolon))
-            {
-                goto _error;
-            }
-
+            Assignment *A = parseAssign();
+            if (!A) goto _error;
+            if (expect(Token::semicolon)) goto _error;
             advance();
+            elifAssignments.push_back(A);
         }
 
-        elif = new elifStmt(Cond, elifAssignments);
-        elifStmts.push_back(elif);
         advance();
+
+        ElseifStmt *elif = new ElseifStmt(elifCond, elifAssignments);
+        elifStmts.push_back(elif);
     }
 
     if (Tok.is(Token::KW_else))
     {
         haveElse = true;
-
         advance();
 
-        if (expect(Token::colon)){
-            goto _error;
+        if (!consume(Token::l_paren)) {
+           goto _error;{}
         }
-
         advance();
-
-        if (expect(Token::KW_begin)){
-            goto _error;
-        }
         
+        llvm::SmallVector<Assignment*,8> elseAssignments;
+
+        while (!Tok.is(Token::r_brace))
+        {
+            Assignment *A = parseAssign();
+            if (!A) goto _error;
+            if (expect(Token::semicolon)) goto _error;
+            advance();
+            elseAssignments.push_back(A);
+        }
         advance();
 
-        while (!Tok.is(Token::KW_end))
-        {
-            elseAssignment = parseAssign();
-            if(elseAssignment)
-                elseAssignments.push_back(elseAssignment);
-            else
-                goto _error;
-
-            if (expect(Token::semicolon))
-            {
-                goto _error;
-            }
-
-            advance();
-        }
+        elseBlock = new ElseStmt(elseAssignments);
 
     }
-
-
-    return new IfStmt(Cond, ifAssignments, elseAssignments, elifStmts);
+    return new IfStmt(Cond, ifAssignments, elifStmts, elseBlock);
 
 _error:
     while (Tok.getKind() != Token::eoi)
         advance();
     return nullptr;
 }
-//Hanie
 
 ForStmt *Parser::parseFor()
 {
