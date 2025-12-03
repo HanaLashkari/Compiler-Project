@@ -20,9 +20,9 @@ namespace charinfo
     }
 
     LLVM_READNONE inline bool isSpecialSign(char c)
-    {                                                                     //hanie
-        return c == '/' || c == '%' || c == '-' || c == '+' || c == '^' || c == '++' ||
-                || c == '--' || c == '*' || c == '<' || c == '>' || c == '=' || c == '!';
+    {
+        return c == '/' || c == '%' || c == '-' || c == '+' || c == '^'
+                || c == '*' || c == '<' || c == '>' || c == '=' || c == '!';
     }
 }
 
@@ -56,18 +56,19 @@ void Lexer::next(Token &token)
     if (!*BufferPtr)
     {
         token.Kind = Token::eoi;
+        token.Text = llvm::StringRef(BufferPtr, 0);
         return;
     }
     // collect characters and check for keywords or ident
     if (charinfo::isLetter(*BufferPtr))
     {
         const char *end = BufferPtr + 1;
-        while (charinfo::isLetter(*end))
+        while (charinfo::isLetter(*end) || charinfo::isDigit(*end) || *end == '_')
             ++end;
         llvm::StringRef Name(BufferPtr, end - BufferPtr);
         Token::TokenKind kind;
 
-//reza
+        //reza
         if (Name == "print")
             kind = Token::KW_print;
         else if (Name == "var")
@@ -114,6 +115,10 @@ void Lexer::next(Token &token)
             kind = Token::KW_and;
         else if (Name == "or")
             kind = Token::KW_or;
+        else if (Name == "true")
+            kind = Token::KW_true;
+        else if (Name == "false")
+            kind = Token::KW_false;
         //reza
 
 
@@ -145,12 +150,22 @@ void Lexer::next(Token &token)
             kind = Token:: KW_foreach;
         else if (Name == "in")
             kind = Token::KW_in;
-        else if (Name == "if")       
-            kind = Token::KW_if;  
-        else if (Name == "else_if")   
-            kind = Token::KW_else_if;  
-        else if (Name == "else")   
-            kind = Token::KW_else;
+        
+        else if (Name == "else"){
+            const char* temp = BufferPtr + (end - BufferPtr);
+            while (charinfo::isWhitespace(*temp)) ++temp;
+            
+            const char* ifStart = temp;
+            const char* ifEnd = ifStart + 2;
+            if (*ifStart == 'i' && *(ifStart + 1) == 'f') {
+                kind = Token::KW_else_if;
+                end = ifEnd; 
+            } else {
+                kind = Token::KW_else;
+            }
+        }
+        else if (Name == "if")
+            kind = Token::KW_if;
         //hanie
         
 
@@ -166,9 +181,17 @@ void Lexer::next(Token &token)
         const char *end = BufferPtr + 1;
         while (charinfo::isDigit(*end))
             ++end;
-        formToken(token, end, Token::number);
+        // check for decimal part
+        if (*end == '.' && charinfo::isDigit(*(end+1))) {
+            ++end;
+            while(charinfo::isDigit(*end)) ++end;
+            formToken(token, end, Token::number_float);
+        } else {
+            formToken(token, end, Token::number_int);
+        }
         return;
     }
+
     else if (charinfo::isSpecialSign(*BufferPtr))
     {
         const char *end = BufferPtr + 1;
@@ -208,6 +231,8 @@ void Lexer::next(Token &token)
             kind = Token::plus_plus;
         else if (Sign == "--")   //reza
             kind = Token::minus_minus;
+        else if (Sign == "->") 
+            kind = Token::arrow;
         else if (Sign == "-")
             kind = Token::minus;
         else if (Sign == "*")
@@ -228,27 +253,25 @@ void Lexer::next(Token &token)
     else
     {
         switch (*BufferPtr)
-        {
-#define CASE(ch, tok)                         
-    case ch:                                  
-        formToken(token, BufferPtr + 1, tok); 
-        break
-            CASE('(', Token::l_paren);
-            CASE(')', Token::r_paren);
+            {
+    #define CASE(ch, tok)                         \
+        case ch:                                  \
+            formToken(token, BufferPtr + 1, tok); \
+            break
             CASE(';', Token::semicolon);
             CASE(':', Token::colon);
             CASE(',', Token::comma);
-            //hanie
+            CASE('(', Token::l_paren);
+            CASE(')', Token::r_paren);
             CASE('{', Token::l_brace);
             CASE('}', Token::r_brace);
             CASE('[', Token::l_braket);
             CASE(']', Token::r_braket);
-            //hanie
-
-#undef CASE
-        default:
-            formToken(token, BufferPtr + 1, Token::unknown);
-        }
+            CASE('"', Token::quote);
+            #undef CASE
+            default:
+                formToken(token, BufferPtr + 1, Token::unknown);
+            }
         return;
     }
 }

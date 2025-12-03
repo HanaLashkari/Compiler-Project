@@ -558,7 +558,7 @@ public:
   IterStmt(Assignment *Init,
            Logic *Cond,
            Assignment *Step,
-           llvm::SmallVector<Assignment*, 8> Body)
+            llvm::SmallVector<Assignment*, 8> Body)
       : Init(Init), Cond(Cond), Step(Step), Body(Body) {}
 
   Assignment* getInit() { return Init; }
