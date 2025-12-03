@@ -1,6 +1,4 @@
 #################################################################
-
-relop : <= | < | > | >= | == | ! =
 letdig : (digit | letter)*
 Ident : letter letdig
 
@@ -21,22 +19,22 @@ comparison : expr relop expr | ( logicalExpr )
 
 letter : a | . . . | z | A | . . . | Z
 digit : 0 | . . . | 9
-number : digit digit*
-assignOp : −= | /= | *= | += | %= | ^= | =
+number -> IntNum | FloatNum
+IntNum -> digit digit*
+FloatNum -> digit digit*"."digit digit*
+Boolean -> "true" | "false"
+assignOp -> −= | /= | *= | += | %= | ^= | =
+relop -> <= | < | > | >= | == | ! =
 
-expr : term ((+| - ) term)*
-term : factor ((* | / | %) factor)*
-factor : final (^ final)*
-final : ( expr ) | Ident | number
+expr -> term ((+| - ) term)*
+term -> factor ((* | / | %) factor)*
+factor -> final (^ final)*
+final -> ( expr ) | Ident | number
 
-program : (varDecl | ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt | Math_Func | Array_Func)*
+program -> (varDecl | ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt | Math_Func | Array_Func)*
 
 IdentifierC ->
-        StartChar IdentifierTail
-
-
-StartChar ->
-        letter
+        letter IdentifierTail
 
 
 IdentifierTail ->
@@ -81,41 +79,41 @@ assignStmt ->
 
 //x=y+Z
 ADD_Assign ->
-        "ADD" Identifier Identifier Identifier
+        "ADD" IdentifierC IdentifierC IdentifierC
 //x=y-z 
 SUB_Assign ->
-        "SUB" Identifier Identifier Identifier
+        "SUB" IdentifierC IdentifierC IdentifierC
 
 //x=y*z
 SUB_Assign ->
-        "SUB" Identifier Identifier Identifier
+        "SUB" IdentifierC IdentifierC IdentifierC
 //x=y/z
 DIV_Assign ->
-        "DIV" Identifier Identifier Identifier
+        "DIV" IdentifierC IdentifierC IdentifierC
 
 //x=y%z
 MOD_Assign ->
-        "MOD" Identifier Identifier Identifier		
+        "MOD" IdentifierC IdentifierC IdentifierC		
 
 //x++
 INC_Assign ->
-        "INC" Identifier
+        "INC" IdentifierC
 //x--      
 DEC_Assign ->
-        "DEC" Identifier
+        "DEC" IdentifierC
 //x=x+y
 PLE_Assign ->
-        "PLE" Identifier Identifier
+        "PLE" IdentifierC IdentifierC
 //x=x-y
 MIE_Assign ->
-        "MIE" Identifier Identifier
+        "MIE" IdentifierC IdentifierC
 
 //x=y&z
 AND_Assign ->
-        "AND" Identifier Identifier Identifier
+        "AND" IdentifierC IdentifierC IdentifierC
  //x=y|z 
  OR_Assign ->
-        "OR" Identifier Identifier Identifier
+        "OR" IdentifierC IdentifierC IdentifierC
 
 
 Math_Func -> ToInt | ToFloat | ToBool | ABS
