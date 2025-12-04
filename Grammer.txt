@@ -24,7 +24,7 @@ IdentifierTail -> ε | letter IdentifierTail | digit IdentifierTail | '_' Identi
 arrayIteration -> Identifier "[" expr "]"
 IdentifierC -> Identifier | arrayIteration
 
-STMs : ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt";" | Math_Func | Array_Func
+STMs : (ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt";" | Math_Func | Array_Func)*
 
 varDecl ->
         "var" IdentifierC Type ";"
@@ -90,13 +90,13 @@ Max -> "max" "(" IdentifierC ");"
 Index -> "index" "(" IdentifierC "," expr ");"
 Find -> "find" "(" IdentifierC "," logicalExpr ");"
 
-ifStmt -> "if(" logicalExpr "){" STMs* "}" elseifStmt* (elseStmt | ε)
-elseifStmt -> "else if(" logicalExpr "){" STMs* "}"
-elseStmt -> "else {" STMs* "}"
+ifStmt -> "if(" logicalExpr "){" STMs "}" elseifStmt* (elseStmt | ε)
+elseifStmt -> "else if(" logicalExpr "){" STMs "}"
+elseStmt -> "else {" STMs "}"
 
-forStmt -> "for(" Initial ";" logicalExpr ";" assignStmt "){" STMs* "}"
+forStmt -> "for(" Initial ";" logicalExpr ";" assignStmt "){" STMs "}"
 Initial  -> (Type IdentifierC "=" expr) | (IdentifierC "=" expr) | ("array" IdentifierC "= [" ArrayBlock "]") | (IdentifierC "= [" ArrayBlock "]")
-foreachStmt -> "foreach(" IdentifierC "in" IdentifierC "){" STMs* "}"
+foreachStmt -> "foreach(" IdentifierC "in" IdentifierC "){" STMs "}"
 
 Print -> "print(" logicalExpr ");"
 
