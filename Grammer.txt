@@ -3,13 +3,10 @@ ifStmt : if logicalExpr : begin assignList end elifStmt
 	| if logicalExpr : begin assignList end elifStmt else: begin assignList end
 elifStmt : (elif logicalExpr : begin assignList end)*
 
-
 iterStmt : loopc logicalExpr : begin assignList end
+#################################################################
 
-assignList : (assignStmt)*
-assignStmt : Ident assignOp expr;
-#################################################################
-#################################################################
+program -> (varDecl | ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt | Math_Func | Array_Func)*
 
 letter -> a | . . . | z | A | . . . | Z
 nonzero -> 1 | . . . | 9
@@ -30,17 +27,17 @@ logic -> expr | boolean
 logicalExpr : comparison (("&&" | "||") comparison)*
 comparison : logic relop logic | logic
 
-program -> (varDecl | ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt | Math_Func | Array_Func)*
-
 IdentifierC -> letter IdentifierTail
 IdentifierTail -> ε | letter IdentifierTail | digit IdentifierTail | '_' IdentifierTail
+
+STMs : "{" (ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt | Math_Func | Array_Func)* "}"
 
 varDecl ->
         "var" IdentifierC Type ";"
       | "var" IdentifierC Type "=" expr ";"
       | "var" IdentifierList Type ";"
       | "var" IdentifierAssignList Type ";"
-            |  "array" IdentifierC ";"
+      |  "array" IdentifierC ";"
       | "array" IdentifierC "= [" ArrayBlock "];"
 
 IdentifierList -> IdentifierC | IdentifierC ',' IdentifierList
@@ -92,69 +89,25 @@ OR_Assign -> "OR" IdentifierC IdentifierC IdentifierC
 
 
 Math_Func -> ToInt | ToFloat | ToBool | ABS
-ToInt -> "to_int" "(" expr ")"
-ToFloat -> "to_float" "(" expr ")"
-ToBool -> "to_bool" "(" expr ")"
-ABS -> "abs" "(" expr ")"
+ToInt -> "to_int" "(" expr ");"
+ToFloat -> "to_float" "(" expr ");"
+ToBool -> "to_bool" "(" expr ");"
+ABS -> "abs" "(" expr ");"
 
 Array_Func -> Length | RangeComprehensions | Max | Index | Find
-Length -> "length" "(" IdentifierC ")"
-RangeComprehensions -> "[" expr "for" IdentifierC "in" IdentifierC "if" logicalExpr "]"
-Max -> "max" "(" IdentifierC ")"
-Index -> "index" "(" IdentifierC "," expr ")"
-Find -> "find" "(" IdentifierC "," logicalExpr ")"
+Length -> "length" "(" IdentifierC ");"
+RangeComprehensions -> "[" expr "for" IdentifierC "in" IdentifierC "if" logicalExpr "];"
+Max -> "max" "(" IdentifierC ");"
+Index -> "index" "(" IdentifierC "," expr ");"
+Find -> "find" "(" IdentifierC "," logicalExpr ");"
 
-//print
- Identifier_A ->
-	letter |
-	letter Identifier_B
+Print -> "print(" logicalExpr ");"
 
+Comment -> "/*" CommentBody
+CommentBody -> (digit | letter | relop | assignOp) CommentBody | "*/"
 
-Identifier_B ->
-	digit  |
-	letter | 
-	digit  Identifier_B |
-	letter Identifier_B
-
-
-Print ->
-	"print(" Identifier_A ");"
-
-//comment
-Comment ->
-	"/*" CommentBody
-
-
-CommentBody ->
-	"*/"
-	digit  CommentBody |
-	letter CommentBody |
-
-
-
-//pattern matching (switch-case style)
-matchStmt ->
-    "match" "(" expr ")" "{" caseList defaultCase "}"
-    | "match" "(" expr ")" "{" caseList "}"
-    ;
-
-caseList ->
-    caseStmt
-    | caseStmt caseList
-    ;
-
-caseStmt ->
-    "case" caseValue ":" "{" assignList "}"
-    | "case" caseValue ":" "{" assignList "}" "break" ";"
-    ;
-
-caseValue ->
-    expr
-    | number
-    | IdentifierC
-    ;
-
-defaultCase ->
-    "default" ":" "{" assignList "}"
-    | "default" ":" "{" assignList "}" "break" ";"
-    ;
+matchStmt -> "match" logicalExpr "{" caseList defaultCase "}" | "match" logicalExpr "{" caseList "}"
+caseList -> caseStmt | caseStmt "," caseList
+caseStmt -> caseValue ":" caseBody
+caseValue -> number | Boolean | IdentifierC
+caseBody -> ifStmt | Comment | Print | assignStmt | Math_Func | Array_Func
