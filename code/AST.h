@@ -35,7 +35,7 @@ class RangeComprehension;
 
 //Hanie
 class IfStmt;
-class ElseifStmt;
+class ElseIfStmt;
 class ElseStmt;
 class ForStmt;
 class ForeachStmt;
@@ -73,7 +73,7 @@ public:
   virtual void visit(ForeachStmt &) = 0;               // visit the ForeachStmt node             //Hanie
   virtual void visit(IfStmt &) = 0;                    // Visit the IfStmt node                  //Hanie
   virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node                //Hanie
-  virtual void visit(ElseifStmt &) = 0;                // Visit the elifStmt node                //Hanie
+  virtual void visit(ElseIfStmt &) = 0;                // Visit the elifStmt node                //Hanie
   virtual void visit(ElseStmt &) = 0;                  // Visit the elseStmt node                //Hanie
   virtual void visit(ArrayIteration &) = 0;            // visit the ArrayIteration node
   virtual void visit(PrintStmt &) = 0;                 // visit the PrintStmt node               //reza
@@ -359,7 +359,8 @@ class Comparison : public Logic
       Greater,        // >
       Less,           // <
       Greater_equal,  // >=
-      Less_equal      // <=
+      Less_equal,     // <=
+      None
     };
       
   private:
@@ -393,6 +394,7 @@ class LogicalExpr : public Logic
     {
       And,          // &&
       Or,           // ||
+      None
     };
 
   private:
@@ -619,7 +621,7 @@ class ForeachStmt : public STMs
 
     std::string getIterator(){return iterator;}
     std::string getArray(){return array;}
-    StMs *getBody(){return body;}
+    STMs *getBody(){return body;}
 
     virtual void accept(ASTVisitor &V) override {
         V.visit(*this);
@@ -635,7 +637,7 @@ class IfStmt : public STMs
     STMs *ElseBlock;         
 
   public:
-  IfStmt(Logic* cond, STMs* thenBr) : condition(cond), IfBody(thenBr), elseBranch(nullptr) {}
+  IfStmt(Logic* cond, STMs* thenBr) : condition(cond), IfBody(thenBr), ElseBlock(nullptr) {}
 
   void addElseIf(ElseIfStmt* elseifStmt)
   {
@@ -644,12 +646,12 @@ class IfStmt : public STMs
 
   void setElse(STMs* elseBr) 
   {
-    elseBranch = elseBr;
+    ElseBlock = elseBr;
   }
 
   Logic *getCondition() { return condition; }
   STMs *getIfBody() { return IfBody; }
-  std::vector<ElseIfStmt*> &getElifs() { return Elifs; }
+  std::vector<ElseIfStmt*> &getEleseIfs() { return elseIfs; }
   STMs *getElse() { return ElseBlock; }
 
   virtual void accept(ASTVisitor &V) override {
@@ -657,17 +659,17 @@ class IfStmt : public STMs
   }
 };
 
-class ElseifStmt : public STMs
+class ElseIfStmt : public STMs
 {
   private:
     Logic *condition;
     STMs* body;
 
   public:
-    ElseifStmt(Logic *Cond,STMs Assignments) : condition(Cond), body(Assignments) {}
+    ElseIfStmt(Logic *Cond,STMs *Assignments) : condition(Cond), body(Assignments) {}
 
     Logic *getCondition() { return condition; }
-    assignmentsVector *getBody() { return body; }
+    STMs *getBody() { return body; }
 
     virtual void accept(ASTVisitor &V) override {
         V.visit(*this);
