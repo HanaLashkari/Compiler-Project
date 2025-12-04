@@ -8,8 +8,10 @@
 class AST;
 class Expr;
 class Program;
+class STMs;
 class Declaration;
 class Final;
+class UnaryOp;
 class BinaryOp;
 class Assignment;
 class Logic;
@@ -38,6 +40,7 @@ class ElseStmt;
 class ForStmt;
 class ForeachStmt;
 class IterStmt;
+class ArrayIteration;
 //Hanie
 
 // ASTVisitor class defines a visitor pattern to traverse the AST
@@ -48,7 +51,9 @@ public:
   virtual void visit(AST &) {}                         // Visit the base AST node
   virtual void visit(Expr &) {}                        // Visit the expression node
   virtual void visit(Program &) {}                     // Visit the group of expressions node
+  virtual void visit(STMs &) = 0;                      // Visit the STMs node
   virtual void visit(Final &) = 0;                     // Visit the Final node
+  virtual void visit(UnaryOp &) = 0;                   // Visit the unary operation node
   virtual void visit(BinaryOp &) = 0;                  // Visit the binary operation node
   virtual void visit(Assignment &) = 0;                // Visit the assignment expression node
   virtual void visit(Declaration &) = 0;               // Visit the variable declaration node
@@ -70,6 +75,7 @@ public:
   virtual void visit(IterStmt &) = 0;                  // Visit the IterStmt node                //Hanie
   virtual void visit(ElseifStmt &) = 0;                // Visit the elifStmt node                //Hanie
   virtual void visit(ElseStmt &) = 0;                  // Visit the elseStmt node                //Hanie
+  virtual void visit(ArrayIteration &) = 0;            // visit the ArrayIteration node
   virtual void visit(PrintStmt &) = 0;                 // visit the PrintStmt node               //reza
   virtual void visit(MatchStmt &) = 0;                 // visit the MatchStmt node               //reza
   virtual void visit(CaseStmt &) = 0;                  // visit the CaseStmt node                //reza
@@ -102,10 +108,10 @@ class Program : public AST
 {
   using dataVector = llvm::SmallVector<AST *>;
 
-private:
-  dataVector data;                          // Stores the list of expressions
+  private:
+    dataVector data;                          // Stores the list of expressions
 
-public:
+  public:
   Program(llvm::SmallVector<AST *> data) : data(data) {}
   Program() = default;
 
@@ -121,48 +127,102 @@ public:
   }
 };
 
+class STMs : public Program 
+{
+  public:
+    std::vector<STMs*> statements;
+
+    STMs() = default;
+
+    void addStatement(STMs* stmt) {
+        statements.push_back(stmt);
+    }
+
+    STMs* getStatement(size_t index) {
+        if (index < statements.size())
+            return statements[index];
+        return nullptr;
+    }
+
+    size_t size() const {
+        return statements.size();
+    }
+
+    virtual void accept(ASTVisitor &V) override {
+        V.visit(*this);
+    }
+
+    virtual ~STMs() {
+        for (auto stmt : statements)
+            delete stmt;
+    }
+};
+
 // Declaration class represents a variable declaration with an initializer in the AST
 class Declaration : public Program
 {
-  using VarVector = llvm::SmallVector<llvm::StringRef, 8>;
-  using ValueVector = llvm::SmallVector<Expr *, 8>;
-  VarVector Vars;                           // Stores the list of variables
-  ValueVector Values;                       // Stores the list of initializers
+  public:
+    enum class Type
+    {
+      Int,
+      Float,
+      Bool,
+      Array
+    };
 
-public:
-  // Declaration(llvm::SmallVector<llvm::StringRef, 8> Vars, Expr *E) : Vars(Vars), E(E) {}
-  Declaration(llvm::SmallVector<llvm::StringRef, 8> Vars, llvm::SmallVector<Expr *, 8> Values) : Vars(Vars), Values(Values) {}
+  private:
+    llvm::StringRef Name;
+    Type VarType;
+    Expr *Initializer = nullptr;
+    std::vector<Expr *> ArrayInitializer;
 
-  VarVector::const_iterator varBegin() { return Vars.begin(); }
+  public:
+  Declaration(llvm::StringRef N, Type T) : Name(N), VarType(T), Initializer(nullptr) {}
+  Declaration(llvm::StringRef N, Type T, Expr *Init) : Name(N), VarType(T), Initializer(Init) {}
+  Declaration(llvm::StringRef N, std::vector<Expr *> Init) : Name(N), VarType(Type::Array), ArrayInitializer(Init) {}
 
-  VarVector::const_iterator varEnd() { return Vars.end(); }
+  llvm::StringRef getName() const { return Name; }
+  Type getVarType() const { return VarType; }
 
-  ValueVector::const_iterator valBegin() { return Values.begin(); }
+  Expr *getInitializer() const { return Initializer; }
+  const std::vector<Expr *> &getArrayInitializer() const { return ArrayInitializer; }
 
-  ValueVector::const_iterator valEnd() { return Values.end(); }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
+  void accept(ASTVisitor &V) override;
 };
 
+// Represents array access in your grammar: Identifier "[" expr "]"
+class ArrayIteration : public Expr
+{
+  private:
+    llvm::StringRef ArrayName;
+    Expr *IndexExpr;
+
+  public:
+  ArrayIteration(llvm::StringRef Name, Expr *Index) : ArrayName(Name), IndexExpr(Index) {}
+
+  llvm::StringRef getArrayName() const { return ArrayName; }
+  Expr *getIndexExpr() const { return IndexExpr; }
+
+  void accept(ASTVisitor &V) override;
+
+};
 
 // Final class represents a Final in the AST (either an identifier or a number)
 class Final : public Expr
 {
-public:
-  enum ValueKind
-  {
-    Ident,
-    Number
-  };
+  public:
+    enum ValueKind
+    {
+      Ident,
+      Number,
+      Boolean
+    };
 
-private:
-  ValueKind Kind;                            // Stores the kind of Final (identifier or number)
-  llvm::StringRef Val;                       // Stores the value of the Final
+  private:
+    ValueKind Kind;                            // Stores the kind of Final (identifier or number)
+    llvm::StringRef Val;                       // Stores the value of the Final
 
-public:
+  public:
   Final(ValueKind Kind, llvm::StringRef Val) : Kind(Kind), Val(Val) {}
 
   ValueKind getKind() { return Kind; }
@@ -175,28 +235,55 @@ public:
   }
 };
 
+// BinaryOp class represents a unary operation in the AST (i++ , ++i , i-- , --i)
+class UnaryOp : public Expr 
+{
+  public:
+      enum Operator {
+          PreIncrement,     // ++i
+          PostIncrement,    // i++
+          PreDecrement,     // --i
+          PostDecrement     // i--
+      };
+
+  private:
+      Expr* Operand;
+      Operator Op;
+
+  public:
+    UnaryOp(Operator op, Expr* operand)
+        : Op(op), Operand(operand) {}
+
+    Expr* getOperand() { return Operand; }
+    Operator getOperator() { return Op; }
+
+    virtual void accept(ASTVisitor& V) override {
+        V.visit(*this);
+    }
+};
+
 // BinaryOp class represents a binary operation in the AST (plus, minus, multiplication, division)
 class BinaryOp : public Expr
 {
-public:
-  enum Operator
-  {
-    Plus,
-    Plus_Plus,   //Hanie
-    Minus,
-    Mul,
-    Div,
-    Mod,
-    Exp
-  };
+  public:
+    enum Operator
+    {
+      Plus,
+      Minus,
+      Mul,
+      Div,
+      Mod,
+      And,
+      Or
+    };
 
-private:
-  Expr *Left;                               // Left-hand side expression
-  Expr *Right;                              // Right-hand side expression
-  Operator Op;                              // Operator of the binary operation
+  private:
+    Expr *Left;                               // Left-hand side expression
+    Expr *Right;                              // Right-hand side expression
+    Operator Op;                              // Operator of the binary operation
 
-public:
-  BinaryOp(Operator Op, Expr *L, Expr *R) : Op(Op), Left(L), Right(R) {}
+  public:
+  BinaryOp(Expr *L, Operator Op, Expr *R) : Op(Op), Left(L), Right(R) {}
 
   Expr *getLeft() { return Left; }
 
@@ -211,38 +298,37 @@ public:
 };
 
 // Assignment class represents an assignment expression in the AST
-class Assignment : public Program
+class Assignment : public STMs
 {
   public:
-  enum AssignKind
-  {
-    Assign,         // =
-    Minus_assign,   // -=
-    Plus_assign,    // +=
-    Star_assign,    // *=
-    Slash_assign,   // /=
-    Mod_assign,     // %=
-    Exp_assign,     // ^=
-    ADD_Assign,     // ADD x y z (x = y + z)  //reza
-    SUB_Assign,     // SUB x y z (x = y - z)  //reza
-    MUL_Assign,     // MUL x y z (x = y * z)  //reza
-    DIV_Assign,     // DIV x y z (x = y / z)  //reza
-    MOD_Assign,     // MOD x y z (x = y % z)  //reza
-    INC_Assign,     // INC x (x++)            //reza
-    DEC_Assign,     // DEC x (x--)            //reza
-    PLE_Assign,     // PLE x y (x = x + y)   //reza
-    MIE_Assign,     // MIE x y (x = x - y)   //reza
-    AND_Assign,     // AND x y z (x = y & z) //reza
-    OR_Assign       // OR x y z (x = y | z)  //reza
-};
-private:
-  Final *Left;                             // Left-hand side Final (identifier)
-  Expr *Right;                              // Right-hand side expression (for binary ops)
-  Final *Right2;                            // Second right operand (for ADD, SUB, etc.)
-  Final *Right3;                             // Third right operand (for ADD, SUB, MUL, DIV, MOD, AND, OR)
-  AssignKind AK;                            // Kind of assignment
+    enum AssignKind
+    {
+      Assign,         // =
+      Minus_assign,   // -=
+      Plus_assign,    // +=
+      Star_assign,    // *=
+      Slash_assign,   // /=
+      Mod_assign,     // %=
+      ADD_Assign,     // ADD x y z (x = y + z)  //reza
+      SUB_Assign,     // SUB x y z (x = y - z)  //reza
+      MUL_Assign,     // MUL x y z (x = y * z)  //reza
+      DIV_Assign,     // DIV x y z (x = y / z)  //reza
+      MOD_Assign,     // MOD x y z (x = y % z)  //reza
+      INC_Assign,     // INC x (x++)            //reza
+      DEC_Assign,     // DEC x (x--)            //reza
+      PLE_Assign,     // PLE x y (x = x + y)   //reza
+      MIE_Assign,     // MIE x y (x = x - y)   //reza
+      AND_Assign,     // AND x y z (x = y & z) //reza
+      OR_Assign       // OR x y z (x = y | z)  //reza
+    };
+  private:
+    Final *Left;                             // Left-hand side Final (identifier)
+    Expr *Right;                              // Right-hand side expression (for binary ops)
+    Final *Right2;                            // Second right operand (for ADD, SUB, etc.)
+    Final *Right3;                             // Third right operand (for ADD, SUB, MUL, DIV, MOD, AND, OR)
+    AssignKind AK;                            // Kind of assignment
 
-public:
+  public:
   Assignment(Final *L, Expr *R, AssignKind AK) : Left(L), Right(R), Right2(nullptr), Right3(nullptr), AK(AK) {}
   Assignment(Final *L, Final *R1, Final *R2, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(R2), AK(AK) {} // for ADD, SUB, MUL, DIV, MOD, AND, OR
   Assignment(Final *L, Final *R1, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(nullptr), AK(AK) {} // for PLE, MIE
@@ -266,29 +352,32 @@ public:
 class Comparison : public Logic
 {
   public:
-  enum Operator
-  {
-    Equal,          // ==
-    Not_equal,      // !=
-    Greater,        // >
-    Less,           // <
-    Greater_equal,  // >=
-    Less_equal      // <=
-  };
-    
-private:
-  Expr *Left;                                // Left-hand side expression
-  Expr *Right;                               // Right-hand side expression
-  Operator Op;                               // Kind of assignment
+    enum Operator
+    {
+      Equal,          // ==
+      Not_equal,      // !=
+      Greater,        // >
+      Less,           // <
+      Greater_equal,  // >=
+      Less_equal      // <=
+    };
+      
+  private:
+    Expr *Left;                                // Left-hand side expression
+    Expr *Right;                               // Right-hand side expression
+    Operator Op;                               // Kind of assignment
 
-public:
+  public:
   Comparison(Expr *L, Expr *R, Operator Op) : Left(L), Right(R), Op(Op) {}
+  Comparison(Expr* single) : Left(single), Right(nullptr), Op(None) {}
 
   Expr *getLeft() { return Left; }
 
   Expr *getRight() { return Right; }
 
   Operator getOperator() { return Op; }
+
+  bool isSingle() const { return Op == None; }
 
   virtual void accept(ASTVisitor &V) override
   {
@@ -300,25 +389,28 @@ public:
 class LogicalExpr : public Logic
 {
   public:
-  enum Operator
-  {
-    And,          // &&
-    Or,           // ||
-  };
+    enum Operator
+    {
+      And,          // &&
+      Or,           // ||
+    };
 
-private:
-  Logic *Left;                                // Left-hand side expression
-  Logic *Right;                               // Right-hand side expression
-  Operator Op;                                     // Kind of assignment
+  private:
+    Logic *Left;                                // Left-hand side expression
+    Logic *Right;                               // Right-hand side expression
+    Operator Op;                                     // Kind of assignment
 
-public:
+  public:
   LogicalExpr(Logic *L, Logic *R, Operator Op) : Left(L), Right(R), Op(Op) {}
+  LogicalExpr(Logic* single) : Left(single), Right(nullptr), Op(None) {}
 
   Logic *getLeft() { return Left; }
 
   Logic *getRight() { return Right; }
 
   Operator getOperator() { return Op; }
+
+  bool isSingle() const { return Op == None; }
 
   virtual void accept(ASTVisitor &V) override
   {
@@ -328,18 +420,18 @@ public:
 
 // Hana
 
-class MathFunc : public Expr
+class MathFunc : public STMs
 {
-public:
+  public:
   MathFunc() {}
 };
 
 class ToInt : public MathFunc
 {
-private:
-  Expr *Value ;                 
+  private:
+    Expr *Value ;                 
 
-public:
+  public:
   ToInt(Expr *V) : Value(V) {}
 
   Expr *getValue() { return Value; }
@@ -354,7 +446,7 @@ class ToFloat : public MathFunc
 {
   Expr *Value;
 
-public:
+  public:
   ToFloat(Expr *V) : Value(V) {}
 
   Expr *getValue() { return Value; }
@@ -369,7 +461,7 @@ class ToBool : public MathFunc
 {
   Expr *Value;
 
-public:
+  public:
   ToBool(Expr *V) : Value(V) {}
 
   Expr *getValue() { return Value; }
@@ -384,7 +476,7 @@ class Abs : public MathFunc
 {
   Expr *Value;
 
-public:
+  public:
   Abs(Expr *V) : Value(V) {}
 
   Expr *getValue() { return Value; }
@@ -395,11 +487,17 @@ public:
   }
 };
 
-class Length : public Expr
+class ArrayFunc : public STMs
+{
+  public:
+  ArrayFunc() {}
+};
+
+class Length : public ArrayFunc
 {
   Expr *Array;
 
-public:
+  public:
   Length(Expr *Arr) : Array(Arr) {}
 
   Expr *getArray() { return Array; }
@@ -410,11 +508,11 @@ public:
   }
 };
 
-class Max : public Expr
+class Max : public ArrayFunc
 {
   Expr *Array;
 
-public:
+  public:
   Max(Expr *Arr) : Array(Arr) {}
 
   Expr *getArray() { return Array; }
@@ -425,12 +523,12 @@ public:
   }
 };
 
-class Index : public Expr
+class Index : public ArrayFunc
 {
   Expr *Array;
   Expr *Position;
 
-public:
+  public:
   Index(Expr *Arr, Expr *Pos) : Array(Arr), Position(Pos) {}
 
   Expr *getArray() { return Array; }
@@ -443,12 +541,12 @@ public:
   }
 };
 
-class Find : public Expr
+class Find : public ArrayFunc
 {
   Expr *Array;
   Logic *Condition;
 
-public:
+  public:
   Find(Expr *Arr, Logic *Cond) : Array(Arr), Condition(Cond) {}
 
   Expr *getArray() { return Array; }
@@ -461,14 +559,14 @@ public:
   }
 };
 
-class RangeComprehension : public Expr
+class RangeComprehension : public ArrayFunc
 {
   Expr *GeneratorExpr;   // expr
   Final *LoopVar;        // Ident
   Expr *Array;           // arr
   Logic *Condition;      // logicalExpr (nullable)
 
-public:
+  public:
   RangeComprehension(Expr *Gen, Final *Var, Expr *Arr, Logic *Cond = nullptr)
       : GeneratorExpr(Gen), LoopVar(Var), Array(Arr), Condition(Cond) {}
 
@@ -487,238 +585,186 @@ public:
 
 
 //Hanie
-class ForStmt : public Program 
+class ForStmt : public STMs 
 {
-using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
-private:
-  Assignment *Init;         
-  Logic *Cond;              
-  Assignment *Step;              
-  assignmentsVector Body;    
+  private:
+    STMs* Init;      
+    Logic* Condition;  
+    Assignment* Update; 
+    STMs* Body;       
 
-public:
-  ForStmt(Assignment *Init, Logic *Cond, Assignment  *Step,
-        llvm::SmallVector<Assignment *, 8> Body)
-      : Init(Init), Cond(Cond), Step(Step), Body(Body) {}
+  public:
+    ForStmt(STMs* init, Logic* cond, Assignment* upd, STMs* body)
+        : Init(init), Condition(cond), Update(upd), Body(body) {}
 
-  Assignment *getInit() { return Init; }
-  Logic *getCond() { return Cond; }
-  Assignment *getStep() { return Step; }
-  
-  assignmentsVector &getAssignments() { return Body; }
+    STMs* getInit() { return Init; }
+    Logic* getCondition() { return Condition; }
+    Assignment* getUpdate() { return Update; }
+    STMs* getBody() { return Body; }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
+    virtual void accept(ASTVisitor& V) override {
+        V.visit(*this);
+    }
 };
 
-class ForeachStmt : public Program
+class ForeachStmt : public STMs
 {
-  using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+  private:
+    std::string iterator;   
+    std::string array;
+    STMs* body;  
+  public:
+    ForeachStmt(const std::string& iter, const std::string& coll, STMs* stmts)
+        : iterator(iter), array(coll), body(stmts) {}
 
-private:
-  Final *LoopVar;          
-  Expr *Array;        
-  assignmentsVector Body;  
-
-public:
-  ForeachStmt(Final *Var, Expr *Array,
-              llvm::SmallVector<Assignment *, 8> Body)
-      : LoopVar(Var), Array(Array), Body(Body) {}
-
-  Final *getLoopVar() { return LoopVar; }
-  Expr *getArray() { return Array; }
-  
-  assignmentsVector &getAssignments() { return Body; }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-};
-
-
-class IterStmt : public Program
-{
-  using assignmentsVector = llvm::SmallVector<Assignment*, 8>;
-
-private:
-  Assignment *Init;   // i = 0
-  Logic *Cond;        // i < n
-  Assignment *Step;   // i = i++
-  assignmentsVector Body;
-
-public:
-  IterStmt(Assignment *Init,
-           Logic *Cond,
-           Assignment *Step,
-            llvm::SmallVector<Assignment*, 8> Body)
-      : Init(Init), Cond(Cond), Step(Step), Body(Body) {}
-
-  Assignment* getInit() { return Init; }
-  Logic* getCond() { return Cond; }
-  Assignment* getStep() { return Step; }
- 
-  assignmentsVector &getAssignments() { return Body; }
- 
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-};
-
-class IfStmt : public Program
-{
-    using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
-    using ElifVector        = llvm::SmallVector<ElseifStmt *, 8>;
-
-private:
-    Logic *Cond;                  
-    assignmentsVector IfBody;     
-    ElifVector Elifs;           
-    ElseStmt *ElseBlock;         
-
-public:
-    IfStmt(
-        Logic *Cond,
-        llvm::SmallVector<Assignment *, 8> IfBody,
-        llvm::SmallVector<ElseifStmt *, 8>; Elifs = {},
-        ElseStmt *ElseBlock = nullptr
-    )
-        : Cond(Cond),
-          IfBody(IfBody),
-          Elifs(Elifs),
-          ElseBlock(ElseBlock) {}
-
-    Logic *getCond() { return Cond; }
-    assignmentsVector &getIfBody() { return IfBody; }
-    ElifVector &getElifs() { return Elifs; }
-    ElseStmt *getElse() { return ElseBlock; }
+    std::string getIterator(){return iterator;}
+    std::string getArray(){return array;}
+    StMs *getBody(){return body;}
 
     virtual void accept(ASTVisitor &V) override {
         V.visit(*this);
     }
 };
 
-class ElseifStmt : public AST
+class IfStmt : public STMs
 {
-    using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+  private:
+    Logic *condition;                  
+    STMs *IfBody;     
+    std::vector<ElseIfStmt*> elseIfs;          
+    STMs *ElseBlock;         
 
-private:
-    Logic *Cond;
-    assignmentsVector Assignments;
+  public:
+  IfStmt(Logic* cond, STMs* thenBr) : condition(cond), IfBody(thenBr), elseBranch(nullptr) {}
 
-public:
-    ElseifStmt(Logic *Cond, llvm::SmallVector<Assignment *, 8> Assignments)
-        : Cond(Cond), Assignments(Assignments) {}
+  void addElseIf(ElseIfStmt* elseifStmt)
+  {
+    elseIfs.push_back(elseifStmt);
+  }
 
-    Logic *getCond() { return Cond; }
-    assignmentsVector &getAssignments() { return Assignments; }
+  void setElse(STMs* elseBr) 
+  {
+    elseBranch = elseBr;
+  }
+
+  Logic *getCondition() { return condition; }
+  STMs *getIfBody() { return IfBody; }
+  std::vector<ElseIfStmt*> &getElifs() { return Elifs; }
+  STMs *getElse() { return ElseBlock; }
+
+  virtual void accept(ASTVisitor &V) override {
+      V.visit(*this);
+  }
+};
+
+class ElseifStmt : public STMs
+{
+  private:
+    Logic *condition;
+    STMs* body;
+
+  public:
+    ElseifStmt(Logic *Cond,STMs Assignments) : condition(Cond), body(Assignments) {}
+
+    Logic *getCondition() { return condition; }
+    assignmentsVector *getBody() { return body; }
 
     virtual void accept(ASTVisitor &V) override {
         V.visit(*this);
     }
 };
 
-class ElseStmt : public AST
+class ElseStmt : public STMs
 {
-    using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+  private:
+    STMs* body;
 
-private:
-    assignmentsVector Assignments;   
+  public:
+    ElseStmt(STMs* body) : body(body) {}
 
-public:
-    ElseStmt(llvm::SmallVector<Assignment *, 8> Assignments)
-        : Assignments(Assignments) {}
-
-    assignmentsVector &getAssignments() { return Assignments; }
+    STMs *getBody() { return body; }
 
     virtual void accept(ASTVisitor &V) override {
         V.visit(*this);
     }
 };
-
 //Hanie
 
 //reza
-class PrintStmt : public Program
+class PrintStmt : public STMs
 {
-private:
-  Expr *Value;                              // Expression to print
+  private:
+    Expr *Value;                      
 
-public:
-  PrintStmt(Expr *V) : Value(V) {}
+  public:
+    PrintStmt(Expr *V) : Value(V) {}
 
-  Expr *getValue() { return Value; }
+    Expr *getValue() { return Value; }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
+    virtual void accept(ASTVisitor &V) override
+    {
+      V.visit(*this);
+    }
 };
 
-class CaseStmt : public AST
+class CaseStmt : public STMs 
 {
-  using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+  public:
+    enum class ValueType { 
+      Int,
+      Float, 
+      Bool, 
+      Identifier 
+    };
 
-private:
-  Expr *CaseValue;                          // Value to match
-  assignmentsVector Assignments;            // Statements in this case
-  bool HasBreak;                            // Whether case has break
+  private:
+    ValueType type;
+    std::string identifier;
+    int intValue;
+    float floatValue;
+    bool boolValue;
+    STMs* body; 
 
-public:
-  CaseStmt(Expr *Val, llvm::SmallVector<Assignment *, 8> Assigns, bool Break = false)
-      : CaseValue(Val), Assignments(Assigns), HasBreak(Break) {}
+  public:
+    CaseStmt(int v, STMs* b) : type(ValueType::Int), intValue(v), body(b) {}
+    CaseStmt(float v, STMs* b) : type(ValueType::Float), floatValue(v), body(b) {}
+    CaseStmt(bool v, STMs* b) : type(ValueType::Bool), boolValue(v), body(b) {}
+    CaseStmt(const std::string& id, STMs* b) : type(ValueType::Identifier), identifier(id), body(b) {}
 
-  Expr *getCaseValue() { return CaseValue; }
-  
-  bool getHasBreak() { return HasBreak; }
+    ValueType getType() const { return type; }
+    int getInt() const { return intValue; }
+    float getFloat() const { return floatValue; }
+    bool getBool() const { return boolValue; }
+    std::string getIdentifier() const { return identifier; }
+    STMs* getBody() const { return body; }
 
-  assignmentsVector::const_iterator begin() { return Assignments.begin(); }
-  assignmentsVector::const_iterator end() { return Assignments.end(); }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
+    virtual void accept(ASTVisitor& V) override {
+        V.visit(*this);
+    }
 };
 
-class MatchStmt : public Program
+class MatchStmt : public STMs
 {
-  using caseVector = llvm::SmallVector<CaseStmt *, 8>;
-  using assignmentsVector = llvm::SmallVector<Assignment *, 8>;
+  private:
+    LogicalExpr* condition;
+    std::vector<CaseStmt*> cases;
 
-private:
-  Expr *MatchExpr;                          // Expression to match
-  caseVector Cases;                          // List of case statements
-  assignmentsVector DefaultAssignments;     // Default case assignments
-  bool HasDefault;                          // Whether default case exists
-  bool DefaultHasBreak;                     // Whether default has break
+  public:
+    MatchStmt(LogicalExpr* cond, const std::vector<CaseStmt*>& c)
+        : condition(cond), cases(c) {}
 
-public:
-  MatchStmt(Expr *Expr, llvm::SmallVector<CaseStmt *, 8> Cases,
-            llvm::SmallVector<Assignment *, 8> Default = llvm::SmallVector<Assignment *, 8>(),
-            bool HasDef = false, bool DefBreak = false)
-      : MatchExpr(Expr), Cases(Cases), DefaultAssignments(Default),
-        HasDefault(HasDef), DefaultHasBreak(DefBreak) {}
+    LogicalExpr* getCondition() const { return condition; }
+    const std::vector<CaseStmt*>& getCases() const { return cases; }
 
-  Expr *getMatchExpr() { return MatchExpr; }
+    virtual void accept(ASTVisitor& V) override {
+        V.visit(*this);
+    }
 
-  caseVector::const_iterator begin() { return Cases.begin(); }
-  caseVector::const_iterator end() { return Cases.end(); }
-
-  assignmentsVector::const_iterator beginDefault() { return DefaultAssignments.begin(); }
-  assignmentsVector::const_iterator endDefault() { return DefaultAssignments.end(); }
-
-  bool getHasDefault() { return HasDefault; }
-  bool getDefaultHasBreak() { return DefaultHasBreak; }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
+    ~MatchStmt() {
+      delete condition;
+      for(auto c : cases) delete c;
   }
+
 };
 //reza
 
