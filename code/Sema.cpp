@@ -152,85 +152,58 @@ public:
  
   //Hanie 
   virtual void visit(IfStmt &Node) override {
-    if (Node.getCond())
-        Node.getCond()->accept(*this);
-
-    for (auto *A : Node.getIfBody())
-        A->accept(*this);
-    
-    for (auto *E : Node.getElifs())
-        E->accept(*this);
-
-    if (Node.getElse())
-        Node.getElse()->accept(*this);
+    if (Node.getCondition()) 
+       Node.getCondition()->accept(*this);
+    if 
+       (Node.getIfBody()) Node.getIfBody()->accept(*this);
+    for (auto elseif : Node.getEleseIfs()) {
+        if (elseif) 
+          elseif->accept(*this);
+    }
+    if (Node.getElse()) 
+       Node.getElse()->accept(*this);
 
   };
 
   virtual void visit(ElseifStmt &Node) override {
-  
-    if (Node.getCond())
-        Node.getCond()->accept(*this);
-
-    
-    for (auto *A : Node.getAssignments())
-        A->accept(*this);
+    if (Node.getCondition())
+       Node.getCondition()->accept(*this);
+    if (Node.getBody())
+       Node.getBody()->accept(*this); 
+   
 }
-
 
   virtual void visit(ElseStmt &Node) override {
-    for (auto *A : Node.getAssignments())
-        A->accept(*this);
+    if (Node.getBody())
+        Node.getBody()->accept(*this);
+}
+  
+  virtual void visit(ArrayIteration &Node) override {
+    if (!Scope.count(Node.getArrayName()))
+        error(Not, Node.getArrayName());
+    if (Node.getIndexExpr()) 
+       Node.getIndexExpr()->accept(*this);
 }
 
 
-  virtual void visit(IterStmt &Node) override {
-    if (Node.getInit())
-        Node.getInit()->accept(*this);
-
-   
-    if (Node.getCond())
-        Node.getCond()->accept(*this);
-
-   
-    if (Node.getStep())
-        Node.getStep()->accept(*this);
-
-    for (auto *A : Node.getAssignments())
-        A->accept(*this);
-  }
-
   virtual void visit(ForStmt &Node) override {
-    
     if (Node.getInit())
-        Node.getInit()->accept(*this);
-
-  
-    if (Node.getCond())
-        Node.getCond()->accept(*this);
-
-   
-    if (Node.getStep())
-        Node.getStep()->accept(*this);
-
- 
-    for (auto *A : Node.getAssignments())
-        A->accept(*this);
+       Node.getInit()->accept(*this);
+    if (Node.getCondition())
+        Node.getCondition()->accept(*this);
+    if (Node.getUpdate())
+        Node.getUpdate()->accept(*this);
+    if (Node.getBody())
+        Node.getBody()->accept(*this);
 }
 
 
 
   virtual void visit(ForeachStmt &Node) override {
-   
-    if (Node.getLoopVar())
-        Node.getLoopVar()->accept(*this);
-
-    
-    if (Node.getArray())
-        Node.getArray()->accept(*this);
-
-   
-    for (auto *A : Node.getAssignments())
-        A->accept(*this);
+    if (!Scope.count(Node.getArray()))
+        error(Not, Node.getArray());
+    if (Node.getBody()) 
+       Node.getBody()->accept(*this);
 };
 
 };
