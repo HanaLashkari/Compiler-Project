@@ -1,0 +1,33 @@
+var x int = 2;
+var y int = 3;
+var flag3 bool = true;
+var pi float = 3.14;
+array arr_1 = [2,3,4];
+
+ADD x y x;
+
+if(x == 4){
+print(4);
+} else if(x == 5){
+print(5);
+} else {
+print(0);
+}
+
+for(int i=0; i<10 ; i++){
+INC y;
+}
+
+abs(-3);
+to_int(flag3);
+
+/* hello */
+
+length(arr_1);
+array arr_2 = [x*2 for c in arr_1 if c%2 == 0];
+
+match flag3 {
+true -> print("true"),
+false -> print("false")
+}
+
