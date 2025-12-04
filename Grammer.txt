@@ -1,4 +1,4 @@
-program -> (varDecl | ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt";" | Math_Func | Array_Func)*
+program -> (varDecl | STMs)*
 
 letter -> a | . . . | z | A | . . . | Z
 nonzero -> 1 | . . . | 9
@@ -13,7 +13,7 @@ relop -> "<=" | "<" | ">" | ">=" | "==" | "!="
 expr -> term ((+| - ) term)*
 term -> factor ((* | / | %) factor)*
 factor -> final (^ final)*
-final -> ( expr ) | IdentifierC | number | Boolean
+final -> ( expr ) | IdentifierC | number | Boolean | "++" final | final "++" | "--" final | final "--"
 
 logicalExpr : comparison (("&&" | "||") comparison)*
 comparison : expr relop expr | expr
@@ -24,18 +24,13 @@ IdentifierTail -> ε | letter IdentifierTail | digit IdentifierTail | '_' Identi
 arrayIteration -> Identifier "[" expr "]"
 IdentifierC -> Identifier | arrayIteration
 
-STMs : "{" (ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt";" | Math_Func | Array_Func)* "}"
+STMs : ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt";" | Math_Func | Array_Func
 
 varDecl ->
         "var" IdentifierC Type ";"
       | "var" IdentifierC Type "=" expr ";"
-      | "var" IdentifierList Type ";"
-      | "var" IdentifierAssignList Type ";"
-      |  "array" IdentifierC ";"
+      | "array" IdentifierC ";"
       | "array" IdentifierC "= [" ArrayBlock "];"
-
-IdentifierList -> IdentifierC | IdentifierC ',' IdentifierList
-IdentifierAssignList -> IdentifierC assignOp expr | IdentifierC assignOp expr ',' IdentifierAssignList
 
 ArrayBlock -> IntArray | FloatArray | BoolArray
 IntArray -> IntNum | IntNum "," IntArray
@@ -95,13 +90,13 @@ Max -> "max" "(" IdentifierC ");"
 Index -> "index" "(" IdentifierC "," expr ");"
 Find -> "find" "(" IdentifierC "," logicalExpr ");"
 
-ifStmt -> "if(" logicalExpr ")" STMs elseifStmt* (elseStmt | ε)
-elseifStmt -> "else if(" logicalExpr ")" STMs
-elseStmt -> "else" STMs
+ifStmt -> "if(" logicalExpr "){" STMs* "}" elseifStmt* (elseStmt | ε)
+elseifStmt -> "else if(" logicalExpr "){" STMs* "}"
+elseStmt -> "else {" STMs* "}"
 
-forStmt -> "for(" Initial ";" logicalExpr ";" assignStmt ")" STMs
+forStmt -> "for(" Initial ";" logicalExpr ";" assignStmt "){" STMs* "}"
 Initial  -> (Type IdentifierC "=" expr) | (IdentifierC "=" expr) | ("array" IdentifierC "= [" ArrayBlock "]") | (IdentifierC "= [" ArrayBlock "]")
-foreachStmt -> "foreach(" IdentifierC "in" IdentifierC ")" STMs
+foreachStmt -> "foreach(" IdentifierC "in" IdentifierC "){" STMs* "}"
 
 Print -> "print(" logicalExpr ");"
 
