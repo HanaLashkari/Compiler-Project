@@ -1,7 +1,4 @@
 #################################################################
-letdig : (digit | letter)*
-Ident : letter letdig
-
 ifStmt : if logicalExpr : begin assignList end elifStmt
 	| if logicalExpr : begin assignList end elifStmt else: begin assignList end
 elifStmt : (elif logicalExpr : begin assignList end)*
@@ -9,59 +6,52 @@ elifStmt : (elif logicalExpr : begin assignList end)*
 
 iterStmt : loopc logicalExpr : begin assignList end
 
-
 assignList : (assignStmt)*
 assignStmt : Ident assignOp expr;
-logicalExpr : comparison ((and | or) comparison)*
-comparison : expr relop expr | ( logicalExpr )
 #################################################################
 #################################################################
 
-letter : a | . . . | z | A | . . . | Z
-digit : 0 | . . . | 9
+letter -> a | . . . | z | A | . . . | Z
+nonzero -> 1 | . . . | 9
+digit -> 0 | nonzero
 number -> IntNum | FloatNum
-IntNum -> digit digit*
-FloatNum -> digit digit*"."digit digit*
+IntNum -> digit | nonzero digit*
+FloatNum -> IntNum"."digit digit*
 Boolean -> "true" | "false"
 assignOp -> −= | /= | *= | += | %= | ^= | =
-relop -> <= | < | > | >= | == | ! =
+relop -> "<=" | "<" | ">" | ">=" | "==" | "!="
 
 expr -> term ((+| - ) term)*
 term -> factor ((* | / | %) factor)*
 factor -> final (^ final)*
-final -> ( expr ) | Ident | number
+final -> ( expr ) | IdentifierC | number
+logic -> expr | boolean
+
+logicalExpr : comparison (("&&" | "||") comparison)*
+comparison : logic relop logic | logic
 
 program -> (varDecl | ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt | Math_Func | Array_Func)*
 
-IdentifierC ->
-        letter IdentifierTail
-
-
-IdentifierTail ->
-        ε
-      | letter IdentifierTail
-      | digit IdentifierTail
-      | '_' IdentifierTail
+IdentifierC -> letter IdentifierTail
+IdentifierTail -> ε | letter IdentifierTail | digit IdentifierTail | '_' IdentifierTail
 
 varDecl ->
         "var" IdentifierC Type ";"
       | "var" IdentifierC Type "=" expr ";"
       | "var" IdentifierList Type ";"
       | "var" IdentifierAssignList Type ";"
+            |  "array" IdentifierC ";"
+      | "array" IdentifierC "= [" ArrayBlock "];"
 
-IdentifierList ->
-        IdentifierC
-      | IdentifierC ',' IdentifierList
+IdentifierList -> IdentifierC | IdentifierC ',' IdentifierList
+IdentifierAssignList -> IdentifierC assignOp expr | IdentifierC assignOp expr ',' IdentifierAssignList
 
-IdentifierAssignList ->
-        IdentifierC assignOp expr
-      | IdentifierC assignOp expr ',' IdentifierAssignList
+ArrayBlock -> IntArray | FloatArray | BoolArray
+IntArray -> IntNum | IntNum "," IntArray
+FloatArray -> FloatNum | FloatNum "," FloatArray
+BoolArray -> Boolean | Boolean "," BoolArray
 
-Type ->
-        "int"
-      | "float"
-      | "bool"
-      | "array"
+Type -> "int" | "float" | "bool"
 
 assignStmt ->
        	Identifier assignOp expr
@@ -78,42 +68,27 @@ assignStmt ->
       | OR_Assign
 
 //x=y+Z
-ADD_Assign ->
-        "ADD" IdentifierC IdentifierC IdentifierC
+ADD_Assign -> "ADD" IdentifierC IdentifierC IdentifierC
 //x=y-z 
-SUB_Assign ->
-        "SUB" IdentifierC IdentifierC IdentifierC
-
+SUB_Assign -> "SUB" IdentifierC IdentifierC IdentifierC
 //x=y*z
-SUB_Assign ->
-        "SUB" IdentifierC IdentifierC IdentifierC
+MUL_Assign -> "SUB" IdentifierC IdentifierC IdentifierC
 //x=y/z
-DIV_Assign ->
-        "DIV" IdentifierC IdentifierC IdentifierC
-
+DIV_Assign -> "DIV" IdentifierC IdentifierC IdentifierC
 //x=y%z
-MOD_Assign ->
-        "MOD" IdentifierC IdentifierC IdentifierC		
-
+MOD_Assign -> "MOD" IdentifierC IdentifierC IdentifierC		
 //x++
-INC_Assign ->
-        "INC" IdentifierC
+INC_Assign -> "INC" IdentifierC
 //x--      
-DEC_Assign ->
-        "DEC" IdentifierC
+DEC_Assign -> "DEC" IdentifierC
 //x=x+y
-PLE_Assign ->
-        "PLE" IdentifierC IdentifierC
+PLE_Assign -> "PLE" IdentifierC IdentifierC
 //x=x-y
-MIE_Assign ->
-        "MIE" IdentifierC IdentifierC
-
+MIE_Assign -> "MIE" IdentifierC IdentifierC
 //x=y&z
-AND_Assign ->
-        "AND" IdentifierC IdentifierC IdentifierC
- //x=y|z 
- OR_Assign ->
-        "OR" IdentifierC IdentifierC IdentifierC
+AND_Assign -> "AND" IdentifierC IdentifierC IdentifierC
+//x=y|z 
+OR_Assign -> "OR" IdentifierC IdentifierC IdentifierC
 
 
 Math_Func -> ToInt | ToFloat | ToBool | ABS
