@@ -83,12 +83,23 @@ public:
 };
 
 // AST class serves as the base class for all AST nodes
+#include <iostream>
+#include <atomic>
+
 class AST
 {
-public:
-  virtual ~AST() {}
-  virtual void accept(ASTVisitor &V) = 0;    // Accept a visitor for traversal
+  public:
+    AST() {
+        static std::atomic<int> nodeCount{0};
+        nodeCount++;
+        std::cout << "Created AST node #" << nodeCount.load() << std::endl;
+    }
+
+    virtual ~AST() {}
+
+    virtual void accept(ASTVisitor &V) = 0;
 };
+
 
 // Expr class represents an expression in the AST
 class Expr : public AST
@@ -184,7 +195,9 @@ class Declaration : public Program
   Expr *getInitializer() const { return Initializer; }
   const std::vector<Expr *> &getArrayInitializer() const { return ArrayInitializer; }
 
-  void accept(ASTVisitor &V) override;
+  void accept(ASTVisitor &V)override {
+        V.visit(*this);
+  }
 };
 
 // Represents array access in your grammar: Identifier "[" expr "]"
@@ -200,7 +213,9 @@ class ArrayIteration : public Expr
   llvm::StringRef getArrayName() const { return ArrayName; }
   Expr *getIndexExpr() const { return IndexExpr; }
 
-  void accept(ASTVisitor &V) override;
+  void accept(ASTVisitor &V) override {
+        V.visit(*this);
+    }
 
 };
 
@@ -742,20 +757,20 @@ class CaseStmt : public Program
     int intValue;
     float floatValue;
     bool boolValue;
-    STMs* body; 
+    Program* body; 
 
   public:
-    CaseStmt(int v, STMs* b) : type(ValueType::Int), intValue(v), body(b) {}
-    CaseStmt(float v, STMs* b) : type(ValueType::Float), floatValue(v), body(b) {}
-    CaseStmt(bool v, STMs* b) : type(ValueType::Bool), boolValue(v), body(b) {}
-    CaseStmt(const std::string& id, STMs* b) : type(ValueType::Identifier), identifier(id), body(b) {}
+    CaseStmt(int v, Program* b) : type(ValueType::Int), intValue(v), body(b) {}
+    CaseStmt(float v, Program* b) : type(ValueType::Float), floatValue(v), body(b) {}
+    CaseStmt(bool v, Program* b) : type(ValueType::Bool), boolValue(v), body(b) {}
+    CaseStmt(const std::string& id, Program* b) : type(ValueType::Identifier), identifier(id), body(b) {}
 
     ValueType getType() const { return type; }
     int getInt() const { return intValue; }
     float getFloat() const { return floatValue; }
     bool getBool() const { return boolValue; }
     std::string getIdentifier() const { return identifier; }
-    STMs* getBody() const { return body; }
+    Program* getBody() const { return body; }
 
     virtual void accept(ASTVisitor& V) override {
         V.visit(*this);
@@ -766,14 +781,14 @@ class MatchStmt : public Program
 {
   private:
     Expr* condition;
-    std::vector<CaseStmt*> cases;
+    llvm::SmallVector<CaseStmt*, 8> cases;
 
   public:
-    MatchStmt(Expr* cond, const std::vector<CaseStmt*>& c)
+    MatchStmt(Expr* cond, const llvm::SmallVector<CaseStmt*, 8>& c)
         : condition(cond), cases(c) {}
 
     Expr* getCondition() const { return condition; }
-    const std::vector<CaseStmt*>& getCases() const { return cases; }
+    const llvm::SmallVector<CaseStmt*, 8>& getCases() const { return cases; }
 
     virtual void accept(ASTVisitor& V) override {
         V.visit(*this);

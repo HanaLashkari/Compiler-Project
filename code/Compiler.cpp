@@ -15,46 +15,6 @@ static llvm::cl::opt<std::string>
 // The main function of the program.
 int main(int argc, const char **argv)
 {
-
-
-    llvm::InitLLVM X(argc, argv);
-    llvm::cl::ParseCommandLineOptions(argc, argv, "Parser Debug\n");
-
-    // Initialize Lexer
-    Lexer Lex(Input);
-
-    // Optional: Print all tokens from Lexer for sanity check
-    llvm::outs() << "=== Lexer Output ===\n";
-    Token Tok;
-    while (true) {
-        Lex.next(Tok);
-        llvm::outs() << "TokenKind = " << Tok.getName()
-                    << " , Text = \"" << Tok.getText() << "\"\n";
-        if (Tok.getKind() == Token::eoi)
-            break;
-    }
-    llvm::outs() << "===================\n\n";
-
-    // Initialize Parser
-    Parser P(Lex);
-
-    // Debug flag
-    bool debug = true;
-
-    // Parse input
-    llvm::outs() << "=== Parsing ===\n";
-    Program* Tree = P.parse();
-
-if (!Tree) {
-    llvm::errs() << "Parsing failed!\n";
-    return 1;
-}
-
-// Optional: Print AST or debug info from parser
-if (debug) {
-    llvm::outs() << "Parsing completed successfully.\n";
-}
-
     //lexer debug
     // Token Tok;           
     // while (true)
@@ -69,37 +29,27 @@ if (debug) {
     // }
 
 
+    // Initialize the LLVM framework.
+    llvm::InitLLVM X(argc, argv);
 
+    // Parse command-line options.
+    llvm::cl::ParseCommandLineOptions(argc, argv, "Simple Compiler\n");
 
+    // Create a lexer object and initialize it with the input expression.
+    Lexer Lex(Input);
 
+    // Create a parser object and initialize it with the lexer.
+    Parser Parser(Lex);
 
+    // Parse the input expression and generate an abstract syntax tree (AST).
+    Program *Tree = Parser.parse();
 
-
-
-
-
-
-    // // Initialize the LLVM framework.
-    // llvm::InitLLVM X(argc, argv);
-
-    // // Parse command-line options.
-    // llvm::cl::ParseCommandLineOptions(argc, argv, "Simple Compiler\n");
-
-    // // Create a lexer object and initialize it with the input expression.
-    // Lexer Lex(Input);
-
-    // // Create a parser object and initialize it with the lexer.
-    // Parser Parser(Lex);
-
-    // // Parse the input expression and generate an abstract syntax tree (AST).
-    // Program *Tree = Parser.parse();
-
-    // // Check if parsing was successful or if there were any syntax errors.
-    // if (!Tree || Parser.hasError())
-    // {
-    //     llvm::errs() << "Syntax errors occurred\n";
-    //     return 1;
-    // }
+    // Check if parsing was successful or if there were any syntax errors.
+    if (!Tree || Parser.hasError())
+    {
+        llvm::errs() << "Syntax errors occurred\n";
+        return 1;
+    }
 
     // // Perform semantic analysis on the AST.
     // Sema Semantic;
