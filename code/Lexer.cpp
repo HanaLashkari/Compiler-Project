@@ -1,206 +1,273 @@
-#ifndef LEXER_H // conditional compilations(checks whether a macro is not defined)
-#define LEXER_H
+#include "Lexer.h"
 
-#include "llvm/ADT/StringRef.h"        // encapsulates a pointer to a C string and its length
-#include "llvm/Support/MemoryBuffer.h" // read-only access to a block of memory, filled with the content of a file
-
-class Lexer;
-
-class Token
+// classifying characters
+namespace charinfo
 {
-    friend class Lexer; // Lexer can access private and protected members of Token
-
-public:
-    enum TokenKind : unsigned short
-    {
-        eoi,            // end of input
-        unknown,        // in case of error at the lexical level
-        ident,          // identifier
-        number_int,     // integer literal
-        number_float,   // float literal
-        arrow,          // ->
-        assign,         // =
-        eq,             // ==
-        neq,            // !=
-        gt,             // >
-        lt,             // <
-        gte,            // >=
-        lte,            // <=
-        comma,          // ,
-        semicolon,      // ;
-        colon,          // :
-        quote,          // "
-        plus,           // +
-        plus_plus,      // ++     
-        minus,          // -
-        star,           // *
-        slash,          // /
-        mod,            // %
-        exp,            // ^
-        l_paren,        // (
-        r_paren,        // )
-        l_brace,        // {        //hanie
-        r_brace,        // }        //hanie
-        l_braket,       // [        //hanie
-        r_braket,       // ]        //hanie
-        KW_int,         // int
-        KW_array,       //array   
-        KW_if,          // if      //hanie
-        KW_else_if,     // else if //hanie
-        KW_else,        // else    //hanie
-        KW_and_bit,     // &
-        KW_or_bit,      // |
-        KW_and,         // &&
-        KW_or,          // ||
-        KW_to_int,      // to_int             //Hana
-        KW_to_float,    // to_float           //Hana
-        KW_to_bool,     // to_bool            //Hana
-        KW_abs,         // abs                //Hana
-        KW_length,      // length             //Hana
-        KW_max,         // max                //Hana
-        KW_index,       // index              //Hana
-        KW_find,        // find               //Hana
-        KW_for ,        //for                //hanie
-        KW_foreach ,    //foreach            //hanie
-        KW_in ,         //in                 //hanie
-        KW_iter,        //iteration          //hanie
-        KW_print,       //print              //reza
-        KW_var,         //var                //reza
-        KW_float,       //float              //reza
-        KW_bool,        //bool               //reza
-        KW_ADD,         //ADD                //reza
-        KW_SUB,         //SUB                //reza
-        KW_MUL,         //MUL                //reza
-        KW_DIV,         //DIV                //reza
-        KW_MOD,         //MOD                //reza
-        KW_INC,         //INC                //reza
-        KW_DEC,         //DEC                //reza
-        KW_PLE,         //PLE                //reza
-        KW_MIE,         //MIE                //reza
-        KW_AND,         //AND                //reza
-        KW_OR,          //OR                 //reza
-        KW_match,       //match              //reza
-        KW_case,        //case               //reza
-        KW_default,     //default            //reza
-        KW_break,       //break              //reza
-        minus_minus,    //--                 //reza
-        KW_true,        //true
-        KW_false,       //false
-    };
-
-private:
-    TokenKind Kind;
-    llvm::StringRef Text; // points to the start of the text of the token
-
-public:
-    TokenKind getKind() const { return Kind; }
-    llvm::StringRef getText() const { return Text; }
-
-    // to test if the token is of a certain kind
-    bool is(TokenKind K) const { return Kind == K; }
-    bool isOneOf(TokenKind K1, TokenKind K2) const
-    {
-        return is(K1) || is(K2);
+    // ignore whitespaces
+    LLVM_READNONE inline bool isWhitespace(char c) {
+      return c == ' ' || c == '\t' || c == '\f' || c == '\v' ||
+               c == '\r' || c == '\n';
     }
-    template <typename... Ts>
-    bool isOneOf(TokenKind K1, TokenKind K2, Ts... Ks)
-        const { return is(K1) || isOneOf(K2, Ks...); }
-    const char* getName() const {
-    switch (Kind) {
-        case eoi: return "EOI";
-        case unknown: return "Unknown";
-        case ident: return "Identifier";
-        case number_int: return "NumberInteger";
-        case number_float: return "NumberFloat";
-        case assign: return "Assign";
-        case eq: return "Equal";
-        case neq: return "NotEqual";
-        case gt: return "Greater";
-        case lt: return "Less";
-        case gte: return "GreaterEqual";
-        case lte: return "LessEqual";
-        case comma: return "Comma";
-        case semicolon: return "Semicolon";
-        case colon: return "Colon";
-        case arrow: return "Arrow";
-        case plus: return "Plus";
-        case plus_plus: return "PlusPlus";
-        case minus: return "Minus";
-        case minus_minus: return "MinusMinus";
-        case star: return "Star";
-        case slash: return "Slash";
-        case mod: return "Mod";
-        case exp: return "Exp";
-        case l_paren: return "LeftParen";
-        case r_paren: return "RightParen";
-        case l_brace: return "LeftBrace";
-        case r_brace: return "RightBrace";
-        case l_braket: return "LeftBracket";
-        case r_braket: return "RightBracket";
-        case KW_int: return "KW_int";
-        case KW_array: return "KW_array";
-        case KW_if: return "KW_if";
-        case KW_else_if: return "KW_else_if";
-        case KW_else: return "KW_else";
-        case KW_and: return "KW_&&";
-        case KW_or: return "KW_||";
-        case KW_and_bit: return "KW_&";
-        case KW_or_bit: return "KW_|";
-        case KW_to_int: return "KW_to_int";
-        case KW_to_float: return "KW_to_float";
-        case KW_to_bool: return "KW_to_bool";
-        case KW_abs: return "KW_abs";
-        case KW_length: return "KW_length";
-        case KW_max: return "KW_max";
-        case KW_index: return "KW_index";
-        case KW_find: return "KW_find";
-        case KW_for: return "KW_for";
-        case KW_foreach: return "KW_foreach";
-        case KW_in: return "KW_in";
-        case KW_iter: return "KW_iteration";
-        case KW_print: return "KW_print";
-        case KW_var: return "KW_var";
-        case KW_float: return "KW_float";
-        case KW_bool: return "KW_bool";
-        case KW_ADD: return "KW_ADD";
-        case KW_SUB: return "KW_SUB";
-        case KW_MUL: return "KW_MUL";
-        case KW_DIV: return "KW_DIV";
-        case KW_MOD: return "KW_MOD";
-        case KW_INC: return "KW_INC";
-        case KW_DEC: return "KW_DEC";
-        case KW_PLE: return "KW_PLE";
-        case KW_MIE: return "KW_MIE";
-        case KW_AND: return "KW_AND";
-        case KW_OR: return "KW_OR";
-        case KW_match: return "KW_match";
-        case KW_case: return "KW_case";
-        case KW_default: return "KW_default";
-        case KW_break: return "KW_break";
-        case KW_true: return "KW_true";
-        case KW_false: return "KW_false";
-        case quote: return "Quote";
-        default: return "UnknownToken";
+
+    LLVM_READNONE inline bool isDigit(char c)
+    {
+        return c >= '0' && c <= '9';
+    }
+
+    LLVM_READNONE inline bool isLetter(char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    LLVM_READNONE inline bool isSpecialSign(char c)
+    {
+        return c == '/' || c == '%' || c == '-' || c == '+' || c == '^'
+                || c == '*' || c == '<' || c == '>' || c == '=' || c == '!';
     }
 }
 
-};
-
-class Lexer
+void Lexer::next(Token &token)
 {
-    const char *BufferStart; // pointer to the beginning of the input
-    const char *BufferPtr;   // pointer to the next unprocessed character
-
-public:
-    Lexer(const llvm::StringRef &Buffer)
+    while (*BufferPtr && charinfo::isWhitespace(*BufferPtr))
     {
-        BufferStart = Buffer.begin();
-        BufferPtr = BufferStart;
+        ++BufferPtr;
+    }
+    
+    //reza: handle comments /* ... */
+    if (*BufferPtr == '/' && *(BufferPtr + 1) == '*')
+    {
+        BufferPtr += 2; // skip /*
+        while (*BufferPtr)
+        {
+            if (*BufferPtr == '*' && *(BufferPtr + 1) == '/')
+            {
+                BufferPtr += 2; // skip */
+                // recursively call next to get the next token after comment
+                return next(token);
+            }
+            ++BufferPtr;
+        }
+        // if we reach here, comment was not closed
+        token.Kind = Token::unknown;
+        return;
+    }
+    
+    // make sure we didn't reach the end of input
+    if (!*BufferPtr)
+    {
+        token.Kind = Token::eoi;
+        token.Text = llvm::StringRef(BufferPtr, 0);
+        return;
+    }
+    // collect characters and check for keywords or ident
+    if (charinfo::isLetter(*BufferPtr))
+    {
+        const char *end = BufferPtr + 1;
+        while (charinfo::isLetter(*end) || charinfo::isDigit(*end) || *end == '_')
+            ++end;
+        llvm::StringRef Name(BufferPtr, end - BufferPtr);
+        Token::TokenKind kind;
+
+        //reza
+        if (Name == "print")
+            kind = Token::KW_print;
+        else if (Name == "var")
+            kind = Token::KW_var;
+        else if (Name == "int")
+            kind = Token::KW_int;
+        else if (Name == "float")
+            kind = Token::KW_float;
+        else if (Name == "bool")
+            kind = Token::KW_bool;
+        else if (Name == "array")
+            kind = Token::KW_array;
+        else if (Name == "ADD")
+            kind = Token::KW_ADD;
+        else if (Name == "SUB")
+            kind = Token::KW_SUB;
+        else if (Name == "MUL")
+            kind = Token::KW_MUL;
+        else if (Name == "DIV")
+            kind = Token::KW_DIV;
+        else if (Name == "MOD")
+            kind = Token::KW_MOD;
+        else if (Name == "INC")
+            kind = Token::KW_INC;
+        else if (Name == "DEC")
+            kind = Token::KW_DEC;
+        else if (Name == "PLE")
+            kind = Token::KW_PLE;
+        else if (Name == "MIE")
+            kind = Token::KW_MIE;
+        else if (Name == "AND")
+            kind = Token::KW_AND;
+        else if (Name == "OR")
+            kind = Token::KW_OR;
+        else if (Name == "match")
+            kind = Token::KW_match;
+        else if (Name == "case")
+            kind = Token::KW_case;
+        else if (Name == "default")
+            kind = Token::KW_default;
+        else if (Name == "break")
+            kind = Token::KW_break;
+        else if (Name == "and")
+            kind = Token::KW_and;
+        else if (Name == "or")
+            kind = Token::KW_or;
+        else if (Name == "true")
+            kind = Token::KW_true;
+        else if (Name == "false")
+            kind = Token::KW_false;
+        //reza
+
+
+        //Hana
+        else if (Name == "to_int")
+            kind = Token::KW_to_int;
+        else if (Name == "to_float")
+            kind = Token::KW_to_float;
+        else if (Name == "to_bool")
+            kind = Token::KW_to_bool;
+        else if (Name == "abs")
+            kind = Token::KW_abs;
+        else if (Name == "length")
+            kind = Token::KW_length;
+        else if (Name == "max")
+            kind = Token::KW_max;
+        else if (Name == "index")
+            kind = Token::KW_index;
+        else if (Name == "find")
+            kind = Token::KW_find;
+        //Hana
+        
+        //hanie
+        else if (Name == "for")
+            kind = Token::KW_for;
+        else if (Name == "iteration")
+            kind = Token::KW_iter;
+        else if (Name == "foreach")
+            kind = Token:: KW_foreach;
+        else if (Name == "in")
+            kind = Token::KW_in;
+        
+        else if (Name == "else"){
+            const char* temp = BufferPtr + (end - BufferPtr);
+            while (charinfo::isWhitespace(*temp)) ++temp;
+            
+            const char* ifStart = temp;
+            const char* ifEnd = ifStart + 2;
+            if (*ifStart == 'i' && *(ifStart + 1) == 'f') {
+                kind = Token::KW_else_if;
+                end = ifEnd; 
+            } else {
+                kind = Token::KW_else;
+            }
+        }
+        else if (Name == "if")
+            kind = Token::KW_if;
+        //hanie
+        
+
+        else
+            kind = Token::ident;
+        // generate the token
+        formToken(token, end, kind);
+        return;
+    }
+    // check for numbers
+    else if (charinfo::isDigit(*BufferPtr))
+    {
+        const char *end = BufferPtr + 1;
+        while (charinfo::isDigit(*end))
+            ++end;
+        // check for decimal part
+        if (*end == '.' && charinfo::isDigit(*(end+1))) {
+            ++end;
+            while(charinfo::isDigit(*end)) ++end;
+            formToken(token, end, Token::number_float);
+        } else {
+            formToken(token, end, Token::number_int);
+        }
+        return;
     }
 
-    void next(Token &token); // return the next token
+    else if (charinfo::isSpecialSign(*BufferPtr))
+    {
+        const char *end = BufferPtr + 1;
+        while (charinfo::isSpecialSign(*end))
+            ++end;
+        llvm::StringRef Sign(BufferPtr, end - BufferPtr);
+        Token::TokenKind kind;
+        if (Sign == "=")
+            kind = Token::assign;
+        else if (Sign == "==")
+            kind = Token::eq;
+        else if (Sign == "!=")
+            kind = Token::neq;
+        else if (Sign == ">")
+            kind = Token::gt;
+        else if (Sign == "<")
+            kind = Token::lt;
+        else if (Sign == ">=")
+            kind = Token::gte;
+        else if (Sign == "<=")
+            kind = Token::lte;
+        else if (Sign == "+")
+            kind = Token::plus;
+        else if (Sign == "++")   //hanie
+            kind = Token::plus_plus;
+        else if (Sign == "--")   //reza
+            kind = Token::minus_minus;
+        else if (Sign == "->") 
+            kind = Token::arrow;
+        else if (Sign == "-")
+            kind = Token::minus;
+        else if (Sign == "*")
+            kind = Token::star;
+        else if (Sign == "/")
+            kind = Token::slash;
+        else if (Sign == "%")
+            kind = Token::mod;
+        else if (Sign == "^")
+            kind = Token::exp;
+        else
+            kind = Token::unknown;
+        // generate the token
+        formToken(token, end, kind);
+        return;
+    }
+    
+    else
+    {
+        switch (*BufferPtr)
+            {
+    #define CASE(ch, tok)                         \
+        case ch:                                  \
+            formToken(token, BufferPtr + 1, tok); \
+            break
+            CASE(';', Token::semicolon);
+            CASE(':', Token::colon);
+            CASE(',', Token::comma);
+            CASE('(', Token::l_paren);
+            CASE(')', Token::r_paren);
+            CASE('{', Token::l_brace);
+            CASE('}', Token::r_brace);
+            CASE('[', Token::l_braket);
+            CASE(']', Token::r_braket);
+            CASE('"', Token::quote);
+            #undef CASE
+            default:
+                formToken(token, BufferPtr + 1, Token::unknown);
+            }
+        return;
+    }
+}
 
-private:
-    void formToken(Token &Result, const char *TokEnd, Token::TokenKind Kind);
-};
-#endif
+void Lexer::formToken(Token &Tok, const char *TokEnd,
+                      Token::TokenKind Kind)
+{
+    Tok.Kind = Kind;
+    Tok.Text = llvm::StringRef(BufferPtr, TokEnd - BufferPtr);
+    BufferPtr = TokEnd;
+}

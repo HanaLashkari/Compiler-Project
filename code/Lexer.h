@@ -20,12 +20,6 @@ public:
         number_float,   // float literal
         arrow,          // ->
         assign,         // =
-        minus_assign,   // -=
-        plus_assign,    // +=
-        star_assign,    // *=
-        slash_assign,   // /=
-        mod_assign,     // %=
-        exp_assign,     // ^=
         eq,             // ==
         neq,            // !=
         gt,             // >
@@ -117,12 +111,6 @@ public:
         case number_int: return "NumberInteger";
         case number_float: return "NumberFloat";
         case assign: return "Assign";
-        case minus_assign: return "MinusAssign";
-        case plus_assign: return "PlusAssign";
-        case star_assign: return "StarAssign";
-        case slash_assign: return "SlashAssign";
-        case mod_assign: return "ModAssign";
-        case exp_assign: return "ExpAssign";
         case eq: return "Equal";
         case neq: return "NotEqual";
         case gt: return "Greater";
