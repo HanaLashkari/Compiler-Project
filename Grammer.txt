@@ -12,8 +12,9 @@ relop -> "<=" | "<" | ">" | ">=" | "==" | "!="
 
 expr -> term ((+| - ) term)*
 term -> factor ((* | / | %) factor)*
-factor -> final (^ final)*
-final -> ( expr ) | IdentifierC | number | Boolean | "++" final | final "++" | "--" final | final "--"
+factor -> unaryOp | final (^ final)* 
+unaryOp -> ("++" | "--") IdentifierC | IdentifierC  ("++" | "--")
+final -> ( expr ) | IdentifierC | number | Boolean | MathFunc | ArrayFunc
 
 logicalExpr : comparison (("&&" | "||") comparison)*
 comparison : expr relop expr | expr
@@ -24,7 +25,7 @@ IdentifierTail -> ε | letter IdentifierTail | digit IdentifierTail | '_' Identi
 arrayIteration -> Identifier "[" expr "]"
 IdentifierC -> Identifier | arrayIteration
 
-STMs : (ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt";" | Math_Func | Array_Func)*
+STMs : (ifStmt | forStmt | foreachStmt | matchStmt | Comment | Print | assignStmt";")*
 
 varDecl ->
         "var" IdentifierC Type ";"
@@ -106,4 +107,4 @@ matchStmt -> "match" logicalExpr "{" caseList "}"
 caseList -> caseStmt | caseStmt "," caseList
 caseStmt -> caseValue ":" caseBody
 caseValue -> number | Boolean | IdentifierC
-caseBody -> ifStmt | Comment | Print | assignStmt | Math_Func | Array_Func
+caseBody -> ifStmt | Comment | Print | assignStmt

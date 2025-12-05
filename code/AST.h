@@ -97,7 +97,7 @@ public:
   Expr() {}
 };
 
-class Logic : public AST
+class Logic : public Expr
 {
 public:
   Logic() {}
@@ -129,32 +129,29 @@ class Program : public AST
 
 class STMs : public Program 
 {
-  public:
-    std::vector<STMs*> statements;
+  private:
+    std::vector<Program*> statements;
 
+  public:
     STMs() = default;
 
-    void addStatement(STMs* stmt) {
+    void add(Program* stmt) {
         statements.push_back(stmt);
     }
 
-    STMs* getStatement(size_t index) {
-        if (index < statements.size())
-            return statements[index];
-        return nullptr;
+    const std::vector<Program*>& getStatements() const {
+        return statements;
     }
 
-    size_t size() const {
-        return statements.size();
-    }
+    size_t size() const { return statements.size(); }
 
     virtual void accept(ASTVisitor &V) override {
         V.visit(*this);
     }
 
     virtual ~STMs() {
-        for (auto stmt : statements)
-            delete stmt;
+        for (auto s : statements)
+            delete s;
     }
 };
 
@@ -213,38 +210,62 @@ class Final : public Expr
   public:
     enum ValueKind
     {
-      Ident,
-      Number,
-      Boolean
+        Ident,     
+        NumberInt,
+        NumberFloat,
+        Boolean,
+        Func,       
+        Paren,       
+        None
     };
 
   private:
-    ValueKind Kind;                            // Stores the kind of Final (identifier or number)
-    llvm::StringRef Val;                       // Stores the value of the Final
+    ValueKind Kind = None;
+    llvm::StringRef Val;  
+    Expr* Arg1 = nullptr;
+    Expr* Arg2 = nullptr;
 
   public:
-  Final(ValueKind Kind, llvm::StringRef Val) : Kind(Kind), Val(Val) {}
+  
+    // Identifier, number, boolean
+    Final(ValueKind K, llvm::StringRef V)
+        : Kind(K), Val(V) {}
 
-  ValueKind getKind() { return Kind; }
+    // Parentheses
+    Final(Expr* inner)
+        : Kind(Paren), Arg1(inner) {}
 
-  llvm::StringRef getVal() { return Val; }
+    // Functions with 1 argument (abs, to_int, length, max)
+    Final(llvm::StringRef name, Expr* A1)
+        : Kind(Func), Val(name), Arg1(A1) {}
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
+    // Functions with 2 arguments (index, find)
+    Final(llvm::StringRef name, Expr* A1, Expr* A2)
+        : Kind(Func), Val(name), Arg1(A1), Arg2(A2) {}
+
+    ValueKind getKind() { return Kind; }
+    llvm::StringRef getVal() { return Val; }
+
+    Expr* getArg1() { return Arg1; }
+    Expr* getArg2() { return Arg2; }
+
+    virtual void accept(ASTVisitor& V) override
+    {
+        V.visit(*this);
+    }
 };
+
 
 // BinaryOp class represents a unary operation in the AST (i++ , ++i , i-- , --i)
 class UnaryOp : public Expr 
 {
   public:
-      enum Operator {
-          PreIncrement,     // ++i
-          PostIncrement,    // i++
-          PreDecrement,     // --i
-          PostDecrement     // i--
-      };
+    enum Operator {
+        PreIncrement,     // ++i
+        PostIncrement,    // i++
+        PreDecrement,     // --i
+        PostDecrement     // i--
+    };
 
   private:
       Expr* Operand;
@@ -273,6 +294,7 @@ class BinaryOp : public Expr
       Mul,
       Div,
       Mod,
+      Exp,
       And,
       Or
     };
@@ -283,7 +305,7 @@ class BinaryOp : public Expr
     Operator Op;                              // Operator of the binary operation
 
   public:
-  BinaryOp(Expr *L, Operator Op, Expr *R) : Op(Op), Left(L), Right(R) {}
+  BinaryOp(Operator Op, Expr *L, Expr *R) : Op(Op), Left(L), Right(R) {}
 
   Expr *getLeft() { return Left; }
 
@@ -298,17 +320,12 @@ class BinaryOp : public Expr
 };
 
 // Assignment class represents an assignment expression in the AST
-class Assignment : public STMs
+class Assignment : public Program
 {
   public:
     enum AssignKind
     {
       Assign,         // =
-      Minus_assign,   // -=
-      Plus_assign,    // +=
-      Star_assign,    // *=
-      Slash_assign,   // /=
-      Mod_assign,     // %=
       ADD_Assign,     // ADD x y z (x = y + z)  //reza
       SUB_Assign,     // SUB x y z (x = y - z)  //reza
       MUL_Assign,     // MUL x y z (x = y * z)  //reza
@@ -422,7 +439,7 @@ class LogicalExpr : public Logic
 
 // Hana
 
-class MathFunc : public STMs
+class MathFunc : public Expr
 {
   public:
   MathFunc() {}
@@ -489,7 +506,7 @@ class Abs : public MathFunc
   }
 };
 
-class ArrayFunc : public STMs
+class ArrayFunc : public Expr
 {
   public:
   ArrayFunc() {}
@@ -587,19 +604,19 @@ class RangeComprehension : public ArrayFunc
 
 
 //Hanie
-class ForStmt : public STMs 
+class ForStmt : public Program 
 {
   private:
-    STMs* Init;      
-    Logic* Condition;  
-    Assignment* Update; 
-    STMs* Body;       
+    Program* Init; 
+    Logic* Condition;
+    Assignment* Update;
+    STMs* Body;
 
   public:
-    ForStmt(STMs* init, Logic* cond, Assignment* upd, STMs* body)
+    ForStmt(Program* init, Logic* cond, Assignment* upd, STMs* body)
         : Init(init), Condition(cond), Update(upd), Body(body) {}
 
-    STMs* getInit() { return Init; }
+    Program* getInit() { return Init; }
     Logic* getCondition() { return Condition; }
     Assignment* getUpdate() { return Update; }
     STMs* getBody() { return Body; }
@@ -609,7 +626,7 @@ class ForStmt : public STMs
     }
 };
 
-class ForeachStmt : public STMs
+class ForeachStmt : public Program
 {
   private:
     std::string iterator;   
@@ -628,7 +645,7 @@ class ForeachStmt : public STMs
     }
 };
 
-class IfStmt : public STMs
+class IfStmt : public Program
 {
   private:
     Logic *condition;                  
@@ -659,7 +676,7 @@ class IfStmt : public STMs
   }
 };
 
-class ElseIfStmt : public STMs
+class ElseIfStmt : public Program
 {
   private:
     Logic *condition;
@@ -676,7 +693,7 @@ class ElseIfStmt : public STMs
     }
 };
 
-class ElseStmt : public STMs
+class ElseStmt : public Program
 {
   private:
     STMs* body;
@@ -693,7 +710,7 @@ class ElseStmt : public STMs
 //Hanie
 
 //reza
-class PrintStmt : public STMs
+class PrintStmt : public Program
 {
   private:
     Expr *Value;                      
@@ -709,7 +726,7 @@ class PrintStmt : public STMs
     }
 };
 
-class CaseStmt : public STMs 
+class CaseStmt : public Program 
 {
   public:
     enum class ValueType { 
@@ -745,17 +762,17 @@ class CaseStmt : public STMs
     }
 };
 
-class MatchStmt : public STMs
+class MatchStmt : public Program
 {
   private:
-    LogicalExpr* condition;
+    Expr* condition;
     std::vector<CaseStmt*> cases;
 
   public:
-    MatchStmt(LogicalExpr* cond, const std::vector<CaseStmt*>& c)
+    MatchStmt(Expr* cond, const std::vector<CaseStmt*>& c)
         : condition(cond), cases(c) {}
 
-    LogicalExpr* getCondition() const { return condition; }
+    Expr* getCondition() const { return condition; }
     const std::vector<CaseStmt*>& getCases() const { return cases; }
 
     virtual void accept(ASTVisitor& V) override {

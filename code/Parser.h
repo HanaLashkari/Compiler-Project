@@ -47,8 +47,12 @@ class Parser
     Expr *parseTerm();
     Expr *parseFinal();
     Expr *parseFactor();
+    Expr *parseIdentifierC();
+    Expr *parseUnaryOp();
     Logic *parseLogic();
     Logic *parseComparison();
+    Program * parseStatement();
+    STMs *parseBlock();
     IfStmt *parseIf();                //Hanie
     IterStmt *parseIter();            //Hanie
     ForStmt  *parseFor();             //Hanie
