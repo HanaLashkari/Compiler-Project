@@ -53,14 +53,14 @@ class Parser
     Logic *parseComparison();
     Program * parseStatement();
     STMs *parseBlock();
-    IfStmt *parseIf();                //Hanie
-    IterStmt *parseIter();            //Hanie
-    ForStmt  *parseFor();             //Hanie
-    ForeachStmt  *parseForeach();     //Hanie
-    Expr *parseMathFunc();           //Hana
-    Expr *parseArrayFunc();          //Hana
-    PrintStmt *parsePrint();         //reza
-    MatchStmt *parseMatch();         //reza
+    IfStmt *parseIf();           
+    IterStmt *parseIter();       
+    ForStmt  *parseFor();        
+    ForeachStmt  *parseForeach();
+    Expr *parseMathFunc();     
+    Expr *parseArrayFunc();    
+    PrintStmt *parsePrint();   
+    MatchStmt *parseMatch();   
 
 public:
     // initializes all members and retrieves the first token

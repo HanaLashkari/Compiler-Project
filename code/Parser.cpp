@@ -2,161 +2,175 @@
 #include <chrono>
 #include <iostream>
 #include <string>
+#include <sstream>
 
-class Timer {
-public:
-Timer(const std::string& name) : Name(name), Start(std::chrono::high_resolution_clock::now()) {}
-~Timer() {
-auto End = std::chrono::high_resolution_clock::now();
-auto Duration = std::chrono::duration_cast<std::chrono::microseconds>(End - Start).count();
-std::cout << "[TIMER] " << Name << " took " << Duration << " us\n";
+inline thread_local int TRACE_DEPTH = 0;
+inline void printIndent() {
+    for(int i = 0; i < TRACE_DEPTH; i++)
+        std::cout << "  ";
 }
-private:
-std::string Name;
-std::chrono::high_resolution_clock::time_point Start;
+class TraceScope {
+    public:
+        TraceScope(const std::string& name)
+            : Name(name), Start(std::chrono::high_resolution_clock::now()) 
+        {
+            printIndent();
+            std::cout << "[ENTER] " << Name << "\n";
+            TRACE_DEPTH++;
+        }
+
+        ~TraceScope() {
+            TRACE_DEPTH--;
+            auto End = std::chrono::high_resolution_clock::now();
+            auto Duration = std::chrono::duration_cast<std::chrono::microseconds>(End - Start).count();
+
+            printIndent();
+            std::cout << "[EXIT] " << Name << " took " << Duration << "us\n";
+        }
+
+    private:
+        std::string Name;
+        std::chrono::high_resolution_clock::time_point Start;
 };
 
-#define TIME_TRACK(expr) ([&]() { \
-    Timer timer(#expr); \
-    return (expr); \
-}())
-
+#define TRACE_UNIQUE_NAME(base) base##__LINE__
+#define TRACE_FUNC() TraceScope TRACE_UNIQUE_NAME(_trace_)(__func__)
+#define TRACE_FUNC_MSG(msg) TraceScope TRACE_UNIQUE_NAME(_trace_)(std::string(__func__) + " - " + msg)
+#define TRACE_FUNC_TOKEN() \
+    std::ostringstream TRACE_UNIQUE_NAME(_oss_); \
+    TRACE_UNIQUE_NAME(_oss_) << __func__ << " - Token=[" << Tok.getName() \
+                                << "] '" << std::string(Tok.getText()) << "'"; \
+    TraceScope TRACE_UNIQUE_NAME(_trace_)(TRACE_UNIQUE_NAME(_oss_).str());
 
 bool haveElse;
 
 // main point is that the whole input has been consumed
 Program *Parser::parse()
 {
-    return TIME_TRACK(([&]() -> Program* {
+    TRACE_FUNC_TOKEN(); 
         Program *Res = parseProgram();
         return Res;
-    }()));
+    
 }
 
 Program *Parser::parseProgram()
 {
-    return TIME_TRACK(([&]() -> Program* {
-        llvm::SmallVector<AST *> data;
-        
-        while (!Tok.is(Token::eoi))
+    TRACE_FUNC();
+    llvm::SmallVector<AST *> data;
+    
+    while (!Tok.is(Token::eoi))
+    {
+        haveElse = true;
+        switch (Tok.getKind())
         {
-            haveElse = true;
-            switch (Tok.getKind())
+        case Token::KW_var:{
+            Declaration *d;
+            d = parseDec();
+            if (d)
+                data.push_back(d);
+            else {
+                return nullptr;
+            }
+            break;}
+        case Token::ident:{
+            Assignment *a;
+            a = parseAssign();
+            if (!Tok.is(Token::semicolon))
             {
-            case Token::KW_var:{
-                Declaration *d;
-                d = parseDec();
-                if (d)
-                    data.push_back(d);
-                else {
-                    return nullptr;
-                }
-                break;}
-            case Token::ident:{
-                Assignment *a;
-                a = parseAssign();
-                if (!Tok.is(Token::semicolon))
-                {
-                    error();
-                    return nullptr;
-                }
-                if (a)
-                    data.push_back(a);
-                else {
-                    return nullptr;
-                }
-                break;}
-            //Hanie
-            case Token::KW_if:{
-                IfStmt *i;
-                i = parseIf();
-                if (i)
-                    data.push_back(i);
-                else {
-                    return nullptr;
-                }
-                break;}
-            case Token::KW_for:{
-                ForStmt *F = parseFor();
-                if (F) data.push_back(F);
-                else return nullptr;
-                break;}
-            case Token::KW_foreach:{
-                ForeachStmt *fe = parseForeach();
-                if (fe) data.push_back(fe);
-                else return nullptr;
-                break;}
-            //Hanie
-            //reza
-            case Token::KW_print:{
-                PrintStmt *p = parsePrint();
-                if (p) data.push_back(p);
-                else return nullptr;
-                break;}
-            case Token::KW_match:{
-                MatchStmt *m = parseMatch();
-                if (m) data.push_back(m);
-                else return nullptr;
-                break;}
-            //reza
-            //Hana
-            case Token::KW_to_int:{
-                Expr *Res = parseMathFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            case Token::KW_to_float:{
-                Expr *Res = parseMathFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            case Token::KW_to_bool:{
-                Expr *Res = parseMathFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            case Token::KW_abs:{
-                Expr *Res = parseMathFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            case Token::KW_length: { 
-                Expr *Res = parseArrayFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            case Token::KW_max: { 
-                Expr *Res = parseArrayFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            case Token::KW_index: { 
-                Expr *Res = parseArrayFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            case Token::KW_find:{ 
-                Expr *Res = parseArrayFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            case Token::l_braket:{ // Range Comprehensions
-                Expr *Res = parseArrayFunc();
-                if (Res) data.push_back(Res);
-                else return nullptr;
-                break;}
-            //Hana
-            default:{
                 error();
                 return nullptr;
-                break;}
             }
-            if(haveElse){
-                advance();
+            if (a)
+                data.push_back(a);
+            else {
+                return nullptr;
             }
+            break;}
+        case Token::KW_if:{
+            IfStmt *i;
+            i = parseIf();
+            if (i)
+                data.push_back(i);
+            else {
+                return nullptr;
+            }
+            break;}
+        case Token::KW_for:{
+            ForStmt *F = parseFor();
+            if (F) data.push_back(F);
+            else return nullptr;
+            break;}
+        case Token::KW_foreach:{
+            ForeachStmt *fe = parseForeach();
+            if (fe) data.push_back(fe);
+            else return nullptr;
+            break;}
+        case Token::KW_print:{
+            PrintStmt *p = parsePrint();
+            if (p) data.push_back(p);
+            else return nullptr;
+            break;}
+        case Token::KW_match:{
+            MatchStmt *m = parseMatch();
+            if (m) data.push_back(m);
+            else return nullptr;
+            break;}
+        case Token::KW_to_int:{
+            Expr *Res = parseMathFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        case Token::KW_to_float:{
+            Expr *Res = parseMathFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        case Token::KW_to_bool:{
+            Expr *Res = parseMathFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        case Token::KW_abs:{
+            Expr *Res = parseMathFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        case Token::KW_length: { 
+            Expr *Res = parseArrayFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        case Token::KW_max: { 
+            Expr *Res = parseArrayFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        case Token::KW_index: { 
+            Expr *Res = parseArrayFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        case Token::KW_find:{ 
+            Expr *Res = parseArrayFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        case Token::l_braket:{ // Range Comprehensions
+            Expr *Res = parseArrayFunc();
+            if (Res) data.push_back(Res);
+            else return nullptr;
+            break;}
+        default:{
+            error();
+            return nullptr;
+            break;}
         }
-        return new Program(data);
-    }()));
+        if(haveElse){
+            advance();
+        }
+    }
+    return new Program(data);
+    
     _error:
         while (Tok.getKind() != Token::eoi)
             advance();
@@ -165,7 +179,7 @@ Program *Parser::parseProgram()
 
 Declaration* Parser::parseDec()
 {
-    return TIME_TRACK(([&]() -> Declaration* {
+    TRACE_FUNC_TOKEN(); 
         Declaration::Type VarType;
         llvm::StringRef VarName;
         Expr* Initializer = nullptr;
@@ -174,7 +188,7 @@ Declaration* Parser::parseDec()
         if (Tok.is(Token::KW_var)) 
         {
             advance();
-            if (expect(Token::ident)) 
+            if (!(Tok.is(Token::ident))) 
                 return nullptr; // consume 'var'
             VarName = Tok.getText();
             advance(); // consume identifier
@@ -233,7 +247,7 @@ Declaration* Parser::parseDec()
             advance(); // consume ';'
 
             return new Declaration(VarName, ArrayInitializer);
-        }()));
+        
 
     _error:
     while (Tok.getKind() != Token::eoi) 
@@ -243,7 +257,7 @@ Declaration* Parser::parseDec()
 
 Assignment *Parser::parseAssign()
 {
-    return TIME_TRACK(([&]() -> Assignment* {
+    TRACE_FUNC_TOKEN(); 
         Expr *E;
         Final *F;
         Final *F2;
@@ -384,7 +398,7 @@ Assignment *Parser::parseAssign()
         else{
             return nullptr;
         }
-    }()));
+    
 
     _error:
         while (Tok.getKind() != Token::eoi)
@@ -394,7 +408,7 @@ Assignment *Parser::parseAssign()
 
 Expr *Parser::parseExpr()
 {
-    return TIME_TRACK(([&]() -> Expr* {
+    TRACE_FUNC_TOKEN(); 
         Expr *Left = parseTerm();
         if (Left == nullptr)
         {
@@ -421,7 +435,7 @@ Expr *Parser::parseExpr()
             Left = new BinaryOp(Op, Left, Right);
         }
         return Left;
-    }()));
+    
 
     _error:
         while (Tok.getKind() != Token::eoi)
@@ -431,7 +445,7 @@ Expr *Parser::parseExpr()
 
 Expr *Parser::parseTerm()
 {
-    return TIME_TRACK(([&]() -> Expr* {
+    TRACE_FUNC_TOKEN(); 
         Expr *Left = parseFactor();
         if (Left == nullptr)
         {
@@ -459,7 +473,7 @@ Expr *Parser::parseTerm()
             Left = new BinaryOp(Op, Left, Right);
         }
         return Left;
-    }()));
+    
 
     _error:
         while (Tok.getKind() != Token::eoi)
@@ -469,7 +483,7 @@ Expr *Parser::parseTerm()
 
 Expr *Parser::parseFactor()
 {
-    return TIME_TRACK(([&]() -> Expr* {
+    TRACE_FUNC_TOKEN(); 
         Expr *Left = parseUnaryOp();
         if (Left == nullptr)
         {
@@ -484,7 +498,7 @@ Expr *Parser::parseFactor()
         }
 
         return Left;
-    }()));
+    
     _error:
         while (Tok.getKind() != Token::eoi)
             advance();
@@ -493,7 +507,7 @@ Expr *Parser::parseFactor()
 
 Expr* Parser::parseUnaryOp()
 {
-    return TIME_TRACK(([&]() -> Expr* {
+    TRACE_FUNC_TOKEN(); 
         if (Tok.is(Token::plus_plus) || Tok.is(Token::minus_minus))
         {
             Token::TokenKind opTok = Tok.getKind();
@@ -531,7 +545,7 @@ Expr* Parser::parseUnaryOp()
         }
 
         return parseFinal();
-    }()));
+    
 
     _error:
         while (!Tok.is(Token::eoi))
@@ -541,7 +555,7 @@ Expr* Parser::parseUnaryOp()
 
 Expr* Parser::parseFinal()
 {
-    return TIME_TRACK(([&]() -> Expr* {
+    TRACE_FUNC_TOKEN(); 
         // 1) number
         if (Tok.is(Token::number_int)) {
             Expr* R = new Final(Final::NumberInt, Tok.getText());
@@ -583,7 +597,7 @@ Expr* Parser::parseFinal()
         if (Tok.is(Token::ident)) {
             return parseIdentifierC();
         } else return nullptr;
-    }()));
+    
     
     _error:
         while (!Tok.is(Token::eoi))
@@ -593,7 +607,7 @@ Expr* Parser::parseFinal()
 
 Expr* Parser::parseIdentifierC()
 {
-    return TIME_TRACK(([&]() -> Expr* {
+    TRACE_FUNC_TOKEN(); 
         if (!Tok.is(Token::ident)) return nullptr;
         llvm::StringRef Name = Tok.getText();
         advance(); // consume identifier
@@ -606,12 +620,12 @@ Expr* Parser::parseIdentifierC()
         }
 
         return new Final(Final::Ident, Name);
-        }()));
+        
 }
 
 Logic* Parser::parseComparison()
 {
-    return TIME_TRACK(([&]() -> Logic* {
+    TRACE_FUNC_TOKEN(); 
         if (Tok.is(Token::l_paren)) {
 
             advance();  // '('
@@ -660,12 +674,12 @@ Logic* Parser::parseComparison()
 
         return new Comparison(Left, Right, Op);
 
-    }()));
+    
 }
 
 Logic* Parser::parseLogic()
 {
-    return TIME_TRACK(([&]() -> Logic* {
+    TRACE_FUNC_TOKEN(); 
         Logic *Left = parseComparison();
         if (Left == nullptr)
         {
@@ -691,26 +705,24 @@ Logic* Parser::parseLogic()
             Left = new LogicalExpr(Left, Right, Op);
         }
         return Left;
-    }()));
+    
 }
 
-
-//Hanie
 Program* Parser::parseStatement()
 {
-        return TIME_TRACK(([&]() -> Program* {
+        TRACE_FUNC();
         if (Tok.is(Token::KW_if))       return parseIf();
         if (Tok.is(Token::KW_for))      return parseFor();
         if (Tok.is(Token::KW_foreach))  return parseForeach();
         if (Tok.is(Token::KW_match))  return parseMatch();
         if (Tok.is(Token::KW_print))  return parsePrint();
         return parseAssign();
-    }()));
+    
 }
 
 STMs* Parser::parseBlock()
 {
-    return TIME_TRACK(([&]() -> STMs* {
+    TRACE_FUNC_TOKEN();  
         if (!consume(Token::l_brace)) return nullptr;
         advance();
 
@@ -728,7 +740,7 @@ STMs* Parser::parseBlock()
 
         advance();
         return block;
-    }()));
+    
 
     _error:
         while (!Tok.is(Token::eoi))
@@ -738,7 +750,7 @@ STMs* Parser::parseBlock()
 
 IfStmt* Parser::parseIf()
 {
-    return TIME_TRACK(([&]() -> IfStmt* {
+    TRACE_FUNC();
         if (!consume(Token::KW_if)) return nullptr;
         advance();
 
@@ -785,7 +797,7 @@ IfStmt* Parser::parseIf()
         }
 
         return ifstmt;
-    }()));
+    
 
     _error:
         while (!Tok.is(Token::eoi))
@@ -795,7 +807,7 @@ IfStmt* Parser::parseIf()
 
 ForStmt* Parser::parseFor()
 {
-    return TIME_TRACK(([&]() -> ForStmt* {
+    TRACE_FUNC();
         if (!Tok.is(Token::KW_for))
             return nullptr;
         advance(); // consume 'for'
@@ -934,7 +946,7 @@ ForStmt* Parser::parseFor()
         if (!body) return nullptr;
 
         return new ForStmt(init, cond, update, body);
-    }()));
+    
     _error:
         while (Tok.getKind() != Token::eoi)
             advance();
@@ -943,7 +955,7 @@ ForStmt* Parser::parseFor()
 
 ForeachStmt* Parser::parseForeach()
 {
-    return TIME_TRACK(([&]() -> ForeachStmt* {
+    TRACE_FUNC_TOKEN(); 
         if (!Tok.is(Token::KW_foreach))
             return nullptr;
         advance(); // consume 'foreach'
@@ -983,19 +995,16 @@ ForeachStmt* Parser::parseForeach()
             return nullptr;
 
         return new ForeachStmt(iter, arrayName, body);
-    }()));
+    
     _error:
         while (!Tok.is(Token::eoi))
             advance();
         return nullptr;
 }
-//Hanie
-
-//Hana
 
 Expr *Parser::parseMathFunc()
 {
-    return TIME_TRACK(([&]() -> Expr* {
+    TRACE_FUNC_TOKEN(); 
         Expr *Arg = nullptr;
 
         if (Tok.is(Token::KW_to_int))
@@ -1046,7 +1055,7 @@ Expr *Parser::parseMathFunc()
                 return nullptr;
             return new Abs(Arg);
         }else return nullptr;
-    }()));
+    
 
     _error:
         while (Tok.getKind() != Token::eoi)
@@ -1056,7 +1065,7 @@ Expr *Parser::parseMathFunc()
 
 Expr *Parser::parseArrayFunc()
 {
-    return TIME_TRACK(([&]() -> Expr* {
+    TRACE_FUNC_TOKEN(); 
         Expr *Arr = nullptr;
         Expr *Pos = nullptr;
         Logic *Cond = nullptr;
@@ -1157,7 +1166,7 @@ Expr *Parser::parseArrayFunc()
                 return nullptr;
             return new RangeComprehension(GenExpr, LoopVar, Arr, Cond);
         } else return nullptr;
-    }()));
+    
 
     _error:
         while (Tok.getKind() != Token::eoi)
@@ -1165,12 +1174,9 @@ Expr *Parser::parseArrayFunc()
         return nullptr;
 }
 
-//Hana
-
-//reza
 PrintStmt *Parser::parsePrint()
 {
-    return TIME_TRACK(([&]() -> PrintStmt* {
+    TRACE_FUNC();
         if (!expect(Token::KW_print))
             return nullptr;
         advance();
@@ -1192,7 +1198,7 @@ PrintStmt *Parser::parsePrint()
         advance();
 
         return new PrintStmt(E);
-    }()));
+    
     _error:
         while (Tok.getKind() != Token::eoi)
             advance();
@@ -1201,7 +1207,7 @@ PrintStmt *Parser::parsePrint()
 
 MatchStmt* Parser::parseMatch()
 {
-    return TIME_TRACK(([&]() -> MatchStmt* {
+    TRACE_FUNC();
     if (!expect(Token::KW_match)) return nullptr;
     advance(); // consume 'match'
 
@@ -1235,12 +1241,10 @@ MatchStmt* Parser::parseMatch()
         advance(); // consume '}'
 
         return new MatchStmt(MatchExpr, Cases);
-    }()));
+    
 
     _error:
         while (Tok.getKind() != Token::eoi)
             advance();
         return nullptr;
 }
-
-//reza
