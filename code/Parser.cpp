@@ -138,6 +138,7 @@ Program *Parser::parseProgram()
         case Token::KW_abs: {
             Expr *Res = parseMathFunc();
             if (Res) data.push_back(Res);
+            if (Tok.is(Token::semicolon)) advance(); // consume ';'
             break;
         }
         case Token::KW_length:
@@ -147,13 +148,15 @@ Program *Parser::parseProgram()
         case Token::l_braket: {
             Expr *Res = parseArrayFunc();
             if (Res) data.push_back(Res);
+            if (Tok.is(Token::semicolon)) advance(); // consume ';'
             break;
         }
         default: {
-            std::cerr << "UnExpected token '" << Tok.getText().str() << "', skipping.\n";
+            std::cerr << "UnExpected1 token '" << Tok.getText().str() << "', skipping.\n";
             advance();
             break;
         }
+        if (Tok.is(Token::semicolon)) advance(); // consume ';'
         }
     }
 
@@ -217,32 +220,72 @@ Declaration* Parser::parseDec()
             }
             advance(); // consume '['
             
-            // read array elements
-            while (!Tok.is(Token::r_braket) && !Tok.is(Token::eoi)) {
-                Expr* E = parseExpr();
-                if (!E) {
-                    std::cerr << "Expected expression in array initializer, got '" << Tok.getText().str() << "'\n";
+            Expr* First = parseExpr();
+
+            if (Tok.is(Token::KW_for))
+            {
+                advance();
+                if (!Tok.is(Token::ident)) {
+                    std::cerr << "Expected 'identifier', got '" << Tok.getText().str() << "'\n";
                     advance();
-                    continue;
                 }
-                ArrayInitializer.push_back(E);
-                if (Tok.is(Token::comma)) advance(); // consume ',' between elements
+                Final* LoopVar = new Final(Final::Ident, Tok.getText());
+                advance();
+
+                if (!Tok.is(Token::KW_in)) 
+                {
+                    std::cerr << "Expected 'in', got '" << Tok.getText().str() << "'\n";
+                    advance();
+                }
+                advance();
+
+                Expr* Source = parseExpr();
+                Logic* Cond = nullptr;
+
+                if (Tok.is(Token::KW_if)) {
+                    advance();
+                    Cond = parseLogic();
+                }else{
+                    std::cerr << "Expected 'if', got '" << Tok.getText().str() << "'\n";
+                    advance();
+                }
+
+                if (!Tok.is(Token::r_braket))
+                {
+                    std::cerr << "Expected ']', got '" << Tok.getText().str() << "'\n";
+                    advance();
+                }
+                advance();
+
+                return new Declaration(
+                        VarName,
+                        Declaration::Type::Array,
+                        new RangeComprehension(First, LoopVar, Source, Cond)
+                );
             }
 
-            if (!Tok.is(Token::r_braket)) {
-                std::cerr << "Expected ']', got '" << Tok.getText().str() << "'\n";
-            } else {
-                advance(); // consume ']'
+            while (!Tok.is(Token::r_braket) && !Tok.is(Token::eoi)) {
+                ArrayInitializer.push_back(First);
+                if (Tok.is(Token::comma)) {
+                    advance();
+                    First = parseExpr();
+                }
+                else break;
             }
+
+            if (!Tok.is(Token::r_braket))
+            {
+                std::cerr << "Expected ']', got '" << Tok.getText().str() << "'\n";
+                advance();
+            }
+            advance();
         }
+
         return new Declaration(VarName, ArrayInitializer);
     }
-
     std::cerr << "Expected 'var' or 'array', got '" << Tok.getText().str() << "'\n";
     advance();
-    return nullptr;
 }
-
 
 Assignment *Parser::parseAssign()
 {
@@ -437,6 +480,71 @@ Assignment *Parser::parseAssign()
             advance(); //**
         }
         advance();
+
+        if (Tok.is(Token::l_braket))
+        {
+            advance(); // consume '['
+            if (Tok.is(Token::KW_for))
+            {
+                advance();
+                if (!Tok.is(Token::ident)) {
+                    std::cerr << "Expected 'identifier', got '" << Tok.getText().str() << "'\n";
+                    advance();
+                }
+                Final* LoopVar = new Final(Final::Ident, Tok.getText());
+                advance();
+
+                if (!Tok.is(Token::KW_in)) 
+                {
+                    std::cerr << "Expected 'in', got '" << Tok.getText().str() << "'\n";
+                    advance();
+                }
+                advance();
+
+                Expr* Source = parseExpr();
+                Logic* Cond = nullptr;
+
+                if (Tok.is(Token::KW_if)) {
+                    advance();
+                    Cond = parseLogic();
+                }else{
+                    std::cerr << "Expected 'if', got '" << Tok.getText().str() << "'\n";
+                    advance();
+                }
+
+                if (!Tok.is(Token::r_braket))
+                {
+                    std::cerr << "Expected ']', got '" << Tok.getText().str() << "'\n";
+                    advance();
+                }
+                advance();
+
+                return new Assignment(
+                        VarName,
+                        Declaration::Type::Array,
+                        new RangeComprehension(First, LoopVar, Source, Cond)
+                );
+            }
+
+            while (!Tok.is(Token::r_braket) && !Tok.is(Token::eoi)) {
+                ArrayInitializer.push_back(First);
+                if (Tok.is(Token::comma)) {
+                    advance();
+                    First = parseExpr();
+                }
+                else break;
+            }
+
+            if (!Tok.is(Token::r_braket))
+            {
+                std::cerr << "Expected ']', got '" << Tok.getText().str() << "'\n";
+                advance();
+            }
+            advance();
+            return new Assignment(VarName, ArrayInitializer);
+        }
+
+        Expr* First = parseExpr();
         E = parseExpr();
         if(E){
             return new Assignment(F, E, AK);
@@ -446,7 +554,7 @@ Assignment *Parser::parseAssign()
             advance(); //**
         }
 
-        std::cerr << "Unexpected, skipping token '" << Tok.getText().str() << "'\n";
+        std::cerr << "Unexpected2, skipping token '" << Tok.getText().str() << "'\n";
         advance(); //**
 }
 
@@ -454,6 +562,8 @@ Expr *Parser::parseExpr()
 {
     TRACE_FUNC_TOKEN(); 
         Expr *Left = parseTerm();
+        if (Tok.is(Token::KW_for) || Tok.is(Token::KW_in) || Tok.is(Token::KW_if) || Tok.is(Token::r_braket))
+            return Left;
         if (Left == nullptr)
         {
             std::cerr << "Expected 'Left', skipping token '" << Tok.getText().str() << "'\n";
@@ -469,7 +579,7 @@ Expr *Parser::parseExpr()
             else if (Tok.is(Token::minus))
                 Op = BinaryOp::Minus;
             else {
-                std::cerr << "Unexpected, skipping token '" << Tok.getText().str() << "'\n";
+                std::cerr << "Unexpected3, skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
             advance();
@@ -478,6 +588,7 @@ Expr *Parser::parseExpr()
             {
                 std::cerr << "Expected 'Right', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
+                break;
             }
             Left = new BinaryOp(Op, Left, Right);
         }
@@ -503,7 +614,7 @@ Expr *Parser::parseTerm()
             else if (Tok.is(Token::mod))
                 Op = BinaryOp::Mod;
             else {
-                std::cerr << "Unexpected , skipping token '" << Tok.getText().str() << "'\n";
+                std::cerr << "Unexpected4 , skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
             advance();
@@ -512,6 +623,7 @@ Expr *Parser::parseTerm()
             {
                 std::cerr << "Expected 'Right', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
+                break;
             }
             Left = new BinaryOp(Op, Left, Right);
         }
@@ -533,6 +645,7 @@ Expr *Parser::parseFactor()
             if (!Right){
                 std::cerr << "Expected 'Right', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
+                break;
             }
             Left = new BinaryOp(BinaryOp::Exp, Left, Right);
         }
@@ -543,6 +656,10 @@ Expr* Parser::parseFinal()
 {
     TRACE_FUNC_TOKEN();
     Expr* core = nullptr;
+
+    if (Tok.is(Token::KW_for) || Tok.is(Token::KW_in) || Tok.is(Token::KW_if) || Tok.is(Token::r_braket)) {
+        return nullptr;  
+    }
 
     // 1) prefix ++ / --
     Final::ValueKind prefix = Final::None;
@@ -574,7 +691,6 @@ Expr* Parser::parseFinal()
                 std::cerr << "Expected ')', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-
         core = new Final(core);
     }
     else if (Tok.isOneOf(Token::KW_abs, Token::KW_to_int,
@@ -593,7 +709,7 @@ Expr* Parser::parseFinal()
         core = parseIdentifierC();
     }
     else {
-        std::cerr << "Unexpected, skipping token '" << Tok.getText().str() << "'\n";
+        std::cerr << "Unexpected5, skipping token '" << Tok.getText().str() << "'\n";
         advance(); //**
     }
 
@@ -614,7 +730,7 @@ Expr* Parser::parseFinal()
     if (postfix != Final::None) {
         return new Final(postfix, core);
     }
-
+    
     return core;
 }
 
@@ -632,10 +748,11 @@ Expr* Parser::parseIdentifierC()
         if (Tok.is(Token::l_braket)) {
             advance(); // consume '['
             Expr* idx = parseExpr();
-            if (!idx || !consume(Token::r_braket)){
+            if (!idx || !Tok.is(Token::r_braket)){
                 std::cerr << "Expected ']', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
+            if(Tok.is(Token::r_braket)) advance(); // consume '[' 
             return new ArrayIteration(Name, idx);
         }
 
@@ -733,7 +850,7 @@ Logic* Parser::parseLogic()
         return Left;
 }
 
-Program* Parser::parseStatement()
+AST* Parser::parseStatement()
 {
         TRACE_FUNC();
         if (Tok.is(Token::KW_if))       return parseIf();
@@ -741,13 +858,11 @@ Program* Parser::parseStatement()
         if (Tok.is(Token::KW_foreach))  return parseForeach();
         if (Tok.is(Token::KW_match))  return parseMatch();
         if (Tok.is(Token::KW_print))  return parsePrint();
-        if (Tok.is(Token::ident) || Tok.isOneOf(Token::KW_ADD, Token::KW_SUB, Token::KW_MUL, Token::KW_DIV,
-                                            Token::KW_MOD, Token::KW_INC, Token::KW_DEC, Token::KW_PLE,
-                                            Token::KW_MIE, Token::KW_AND, Token::KW_OR))
-        {
-            return parseAssign();
-        }
-        std::cerr << "UnExpected token '" << Tok.getText().str() << "' in statement, skipping.\n";
+        if (Tok.is(Token::ident) || Tok.isOneOf(Token::KW_ADD, Token::KW_SUB, Token::KW_MUL, Token::KW_DIV, Token::KW_MOD, Token::KW_INC, Token::KW_DEC, Token::KW_PLE, Token::KW_MIE, Token::KW_AND, Token::KW_OR)) return parseAssign();
+        if (Tok.isOneOf(Token::KW_abs, Token::KW_to_int, Token::KW_to_float, Token::KW_to_bool)) return parseMathFunc();
+        if (Tok.isOneOf(Token::KW_index, Token::KW_find, Token::KW_length, Token::KW_max, Token::l_braket)) return parseArrayFunc();
+        
+        std::cerr << "UnExpected6 token '" << Tok.getText().str() << "' in statement, skipping.\n";
         advance();
         return nullptr;
 }
@@ -768,7 +883,7 @@ STMs* Parser::parseBlock()
 
     while (!Tok.is(Token::r_brace) && !Tok.is(Token::eoi))
     {
-        Program* stmt = parseStatement();
+        AST* stmt = parseStatement();
 
         if (stmt)
             block->add(stmt);
@@ -1046,12 +1161,12 @@ ForStmt* Parser::parseFor()
                 }
                 update = new Assignment(left, right, Assignment::Assign);
             } else{
-            std::cerr << "UnExpected, skipping token '" << Tok.getText().str() << "'\n";
+            std::cerr << "UnExpected7, skipping token '" << Tok.getText().str() << "'\n";
             advance(); //**
         }
 
         } else{
-            std::cerr << "UnExpected, skipping token '" << Tok.getText().str() << "'\n";
+            std::cerr << "UnExpected8, skipping token '" << Tok.getText().str() << "'\n";
             advance(); //**
         }
 
@@ -1153,7 +1268,6 @@ Expr *Parser::parseMathFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
             if (!Tok.is(Token::r_paren)) {
                 std::cerr << "Expected ')', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
@@ -1174,7 +1288,6 @@ Expr *Parser::parseMathFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
             if (!Tok.is(Token::r_paren)) {
                 std::cerr << "Expected ')', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
@@ -1195,7 +1308,6 @@ Expr *Parser::parseMathFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
             if (!Tok.is(Token::r_paren)){
                 std::cerr << "Expected ')', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
@@ -1216,7 +1328,6 @@ Expr *Parser::parseMathFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
             if (!Tok.is(Token::r_paren)){
                 std::cerr << "Expected ')', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
@@ -1224,11 +1335,10 @@ Expr *Parser::parseMathFunc()
             advance();
             return new Abs(Arg);
             }else{
-                std::cerr << "UnExpected, skipping token '" << Tok.getText().str() << "'\n";
+                std::cerr << "UnExpected9, skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
-            std::cerr << "UnExpected, skipping token '" << Tok.getText().str() << "'\n";
+            std::cerr << "UnExpected10, skipping token '" << Tok.getText().str() << "'\n";
             advance(); //**
 }
 
@@ -1254,7 +1364,6 @@ Expr *Parser::parseArrayFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
             if (!Tok.is(Token::r_paren)) {
                 std::cerr << "Expected ')', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
@@ -1275,7 +1384,6 @@ Expr *Parser::parseArrayFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
             if (!Tok.is(Token::r_paren)) {
                 std::cerr << "Expected ')', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
@@ -1296,7 +1404,6 @@ Expr *Parser::parseArrayFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
             if (!Tok.is(Token::comma)) {
                 std::cerr << "Expected ',', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
@@ -1316,7 +1423,6 @@ Expr *Parser::parseArrayFunc()
         }
         else if (Tok.is(Token::KW_find))
         {
-            std::cerr << "Expected 'find', skipping token '" << Tok.getText().str() << "'\n";
             advance();
             if (!Tok.is(Token::l_paren)) {
                 std::cerr << "Expected '(', skipping token '" << Tok.getText().str() << "'\n";
@@ -1328,7 +1434,6 @@ Expr *Parser::parseArrayFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-            advance();
             if (!Tok.is(Token::comma)) {
                 std::cerr << "Expected ',', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
@@ -1381,7 +1486,6 @@ Expr *Parser::parseArrayFunc()
                 std::cerr << "Expected 'Expr', skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
-
             if (Tok.is(Token::KW_if))
             {
                 std::cerr << "Expected 'If', skipping token '" << Tok.getText().str() << "'\n";
@@ -1400,11 +1504,11 @@ Expr *Parser::parseArrayFunc()
             advance();
             return new RangeComprehension(GenExpr, LoopVar, Arr, Cond);
         } else {
-                std::cerr << "UnExpected, skipping token '" << Tok.getText().str() << "'\n";
+                std::cerr << "UnExpected11, skipping token '" << Tok.getText().str() << "'\n";
                 advance(); //**
             }
 
-            std::cerr << "UnExpected, skipping token '" << Tok.getText().str() << "'\n";
+            std::cerr << "UnExpected12, skipping token '" << Tok.getText().str() << "'\n";
             advance(); //**
 }
 
@@ -1483,7 +1587,7 @@ MatchStmt* Parser::parseMatch()
 
         advance(); // consume '->'
 
-        Program* Body = parseStatement();
+        AST* Body = parseStatement();
         if (!Body){
             std::cerr << "Expected 'Body', skipping token '" << Tok.getText().str() << "'\n";
             advance(); //**

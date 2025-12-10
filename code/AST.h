@@ -98,7 +98,6 @@ class AST
     virtual ~AST() {}
 };
 
-// Expr class represents an expression in the AST
 class Expr : public AST
 {
   public:
@@ -113,7 +112,6 @@ class Logic : public Expr
     Logic(const char* name) : Expr(name) {}  
 };
 
-// Program class represents a group of expressions in the AST
 class Program : public AST
 {
   using dataVector = llvm::SmallVector<AST *>;
@@ -148,19 +146,19 @@ class Program : public AST
     }
 };
 
-class STMs : public Program 
+class STMs : public AST 
 {
   private:
-    std::vector<Program*> statements;
+    std::vector<AST*> statements;
 
   public:
-    STMs() : Program("STMs") {}
+    STMs() : AST("STMs") {}
 
-    void add(Program* stmt) {
+    void add(AST* stmt) {
         statements.push_back(stmt);
     }
 
-    const std::vector<Program*>& getStatements() const {
+    const std::vector<AST*>& getStatements() const {
         return statements;
     }
 
@@ -186,7 +184,6 @@ class STMs : public Program
   }
 };
 
-// Declaration class represents a variable declaration with an initializer in the AST
 class Declaration : public Program
 {
   public:
@@ -250,7 +247,6 @@ class Declaration : public Program
   }
 };
 
-// Represents array access in your grammar: Identifier "[" expr "]"
 class ArrayIteration : public Expr
 {
   private:
@@ -276,7 +272,6 @@ class ArrayIteration : public Expr
 
 };
 
-// Final class represents a Final in the AST (either an identifier or a number)
 class Final : public Expr
 {
   public:
@@ -351,7 +346,6 @@ class Final : public Expr
 
 };
 
-// BinaryOp class represents a binary operation in the AST (plus, minus, multiplication, division)
 class BinaryOp : public Expr
 {
   public:
@@ -397,7 +391,6 @@ class BinaryOp : public Expr
 
 };
 
-// Assignment class represents an assignment expression in the AST
 class Assignment : public Program
 {
   public:
@@ -428,6 +421,7 @@ class Assignment : public Program
   Assignment(Final *L, Final *R1, Final *R2, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(R2), AK(AK) , Program("Assignment") {} // for ADD, SUB, MUL, DIV, MOD, AND, OR
   Assignment(Final *L, Final *R1, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(nullptr), AK(AK) , Program("Assignment") {} // for PLE, MIE
   Assignment(Final *L, AssignKind AK) : Left(L), Right(nullptr), Right2(nullptr), Right3(nullptr), AK(AK) , Program("Assignment") {} // for INC, DEC
+  Assignment(Final* L, Declaration::Type T, Expr* ArrayOrComprehension) : Left(L), Right(ArrayOrComprehension), Right2(nullptr), Right3(nullptr), AK(Assign) , Program("Assignment") {}
 
   Final *getLeft() { return Left; }
 
@@ -457,7 +451,6 @@ class Assignment : public Program
 
 };
 
-// Comparison class represents a comparison expression in the AST
 class Comparison : public Logic
 {
   public:
@@ -504,7 +497,6 @@ class Comparison : public Logic
   }
 };
 
-// LogicalExpr class represents a logical expression in the AST
 class LogicalExpr : public Logic
 {
   public:
@@ -957,20 +949,20 @@ class CaseStmt : public Program
     int intValue;
     float floatValue;
     bool boolValue;
-    Program* body; 
+    AST* body; 
 
   public:
-    CaseStmt(int v, Program* b) : type(ValueType::Int), intValue(v), body(b) , Program("CaseStmt") {}
-    CaseStmt(float v, Program* b) : type(ValueType::Float), floatValue(v), body(b) , Program("CaseStmt") {}
-    CaseStmt(bool v, Program* b) : type(ValueType::Bool), boolValue(v), body(b) , Program("CaseStmt") {}
-    CaseStmt(const std::string& id, Program* b) : type(ValueType::Identifier), identifier(id), body(b) , Program("CaseStmt") {}
+    CaseStmt(int v, AST* b) : type(ValueType::Int), intValue(v), body(b) , Program("CaseStmt") {}
+    CaseStmt(float v, AST* b) : type(ValueType::Float), floatValue(v), body(b) , Program("CaseStmt") {}
+    CaseStmt(bool v, AST* b) : type(ValueType::Bool), boolValue(v), body(b) , Program("CaseStmt") {}
+    CaseStmt(const std::string& id, AST* b) : type(ValueType::Identifier), identifier(id), body(b) , Program("CaseStmt") {}
 
     ValueType getType() const { return type; }
     int getInt() const { return intValue; }
     float getFloat() const { return floatValue; }
     bool getBool() const { return boolValue; }
     std::string getIdentifier() const { return identifier; }
-    Program* getBody() const { return body; }
+    AST* getBody() const { return body; }
 
     virtual void accept(ASTVisitor& V) override {
         V.visit(*this);
