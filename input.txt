@@ -17,13 +17,15 @@ print(0);
 }
 
 for(int i=0; i<10 ; i++){
-INC y;
+arr_1[i] = x;
 ADD x y x;
+INC arr_1[i];
 }
 
 foreach(num in arr_1){
 MIE x y;
 PLE z y;
+to_float(num);
 }
 
 abs(-3);
@@ -32,11 +34,14 @@ to_int(flag3);
 /* hello */
 
 length(arr_1);
-array arr_2 = [x*2 for c in arr_1 if c%2 == 0];
+array arr_2 = [c*2 for c in arr_1 if c%2 == 0];
+array arr_3;
+arr_3 = [c/5 for c in arr_2 if c>=2];
+print(index(arr_3, 1));
 
 match flag3 {
-true -> print("true"),
-false -> print("false")
+true -> print(true),
+false -> DEC x
 }
 
 
