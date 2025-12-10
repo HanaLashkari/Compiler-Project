@@ -10,7 +10,7 @@ if(x == 4){
 print(4);
 } else if(x == 5){
 print(5);
-} else if {
+} else if(x >= 8) {
 print(2);
 } else {
 print(0);
@@ -18,6 +18,12 @@ print(0);
 
 for(int i=0; i<10 ; i++){
 INC y;
+ADD x y x;
+}
+
+foreach(num in arr_1){
+MIE x y;
+PLE z y;
 }
 
 abs(-3);
@@ -32,4 +38,5 @@ match flag3 {
 true -> print("true"),
 false -> print("false")
 }
+
 
