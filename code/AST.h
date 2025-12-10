@@ -11,7 +11,6 @@ class Program;
 class STMs;
 class Declaration;
 class Final;
-class UnaryOp;
 class BinaryOp;
 class Assignment;
 class Logic;
@@ -48,7 +47,6 @@ public:
   virtual void visit(Program &) {}                     // Visit the group of expressions node
   virtual void visit(STMs &) = 0;                      // Visit the STMs node
   virtual void visit(Final &) = 0;                     // Visit the Final node
-  virtual void visit(UnaryOp &) = 0;                   // Visit the unary operation node
   virtual void visit(BinaryOp &) = 0;                  // Visit the binary operation node
   virtual void visit(Assignment &) = 0;                // Visit the assignment expression node
   virtual void visit(Declaration &) = 0;               // Visit the variable declaration node
@@ -80,6 +78,7 @@ public:
 // AST class serves as the base class for all AST nodes
 #include <iostream>
 #include <atomic>
+#include <nlohmann/json.hpp> 
 
 class AST 
 {
@@ -94,8 +93,9 @@ class AST
                   << " of type " << NodeTypeName << std::endl;
     }
 
-    virtual ~AST() {}
     virtual void accept(ASTVisitor &V) = 0;
+    virtual nlohmann::json toJson() const = 0;
+    virtual ~AST() {}
 };
 
 // Expr class represents an expression in the AST
@@ -136,6 +136,16 @@ class Program : public AST
   {
     V.visit(*this);
   }
+
+  virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["nodes"] = nlohmann::json::array();
+        for (auto node : data) {
+            j["nodes"].push_back(node->toJson());
+        }
+        return j;
+    }
 };
 
 class STMs : public Program 
@@ -164,6 +174,16 @@ class STMs : public Program
         for (auto s : statements)
             delete s;
     }
+
+    virtual nlohmann::json toJson() const override {
+      nlohmann::json j;
+      j["type"] = NodeTypeName;
+      j["statements"] = nlohmann::json::array();
+      for (auto stmt : statements) {
+          j["statements"].push_back(stmt->toJson());
+      }
+      return j;
+  }
 };
 
 // Declaration class represents a variable declaration with an initializer in the AST
@@ -185,18 +205,48 @@ class Declaration : public Program
     std::vector<Expr *> ArrayInitializer;
 
   public:
-  Declaration(llvm::StringRef N, Type T) : Name(N), VarType(T), Initializer(nullptr) , Program("Declaration") {}
-  Declaration(llvm::StringRef N, Type T, Expr *Init) : Name(N), VarType(T), Initializer(Init) , Program("Declaration") {}
-  Declaration(llvm::StringRef N, std::vector<Expr *> Init) : Name(N), VarType(Type::Array), ArrayInitializer(Init) , Program("Declaration") {}
+    Declaration(llvm::StringRef N, Type T) : Name(N), VarType(T), Initializer(nullptr) , Program("Declaration") {}
+    Declaration(llvm::StringRef N, Type T, Expr *Init) : Name(N), VarType(T), Initializer(Init) , Program("Declaration") {}
+    Declaration(llvm::StringRef N, std::vector<Expr *> Init) : Name(N), VarType(Type::Array), ArrayInitializer(Init) , Program("Declaration") {}
 
-  llvm::StringRef getName() const { return Name; }
-  Type getVarType() const { return VarType; }
+    llvm::StringRef getName() const { return Name; }
+    Type getVarType() const { return VarType; }
 
-  Expr *getInitializer() const { return Initializer; }
-  const std::vector<Expr *> &getArrayInitializer() const { return ArrayInitializer; }
+    Expr *getInitializer() const { return Initializer; }
+    const std::vector<Expr *> &getArrayInitializer() const { return ArrayInitializer; }
 
-  void accept(ASTVisitor &V)override {
-    V.visit(*this);
+    void accept(ASTVisitor &V)override {
+      V.visit(*this);
+    }
+
+    
+    virtual nlohmann::json toJson() const override {
+      nlohmann::json j;
+
+      j["type"] = NodeTypeName;
+      j["name"] = Name.str();
+      switch (VarType) {
+          case Type::Int:   j["varType"] = "int";   break;
+          case Type::Float: j["varType"] = "float"; break;
+          case Type::Bool:  j["varType"] = "bool";  break;
+          case Type::Array: j["varType"] = "array"; break;
+      }
+
+      if (Initializer != nullptr) {
+          j["initializer"] = Initializer->toJson();
+      }
+      else if (!ArrayInitializer.empty()) {
+          nlohmann::json arr = nlohmann::json::array();
+          for (auto *expr : ArrayInitializer) {
+              arr.push_back(expr->toJson());
+          }
+          j["initializer"] = arr;
+      }
+      else {
+          j["initializer"] = nullptr;
+      }
+
+      return j;
   }
 };
 
@@ -208,14 +258,22 @@ class ArrayIteration : public Expr
     Expr *IndexExpr;
 
   public:
-  ArrayIteration(llvm::StringRef Name, Expr *Index) : ArrayName(Name), IndexExpr(Index) , Expr("Array Iteration") {}
+    ArrayIteration(llvm::StringRef Name, Expr *Index) : ArrayName(Name), IndexExpr(Index) , Expr("Array Iteration") {}
 
-  llvm::StringRef getArrayName() const { return ArrayName; }
-  Expr *getIndexExpr() const { return IndexExpr; }
+    llvm::StringRef getArrayName() const { return ArrayName; }
+    Expr *getIndexExpr() const { return IndexExpr; }
 
-  void accept(ASTVisitor &V) override {
-    V.visit(*this);
+    void accept(ASTVisitor &V) override {
+      V.visit(*this);
+    }
+    virtual nlohmann::json toJson() const override {
+      nlohmann::json j;
+      j["type"] = NodeTypeName;
+      j["ArrayName"] = ArrayName.str();
+      if (IndexExpr) j["IndexExpr"] = IndexExpr->toJson();
+      return j;
   }
+
 };
 
 // Final class represents a Final in the AST (either an identifier or a number)
@@ -229,7 +287,11 @@ class Final : public Expr
         NumberFloat,
         Boolean,
         Func,       
-        Paren,       
+        Paren, 
+        PrefixPlusPlus,
+        PrefixMinusMinus,
+        PostfixPlusPlus,
+        PostfixMinusMinus,
         None
     };
 
@@ -257,6 +319,15 @@ class Final : public Expr
     Final(llvm::StringRef name, Expr* A1, Expr* A2)
         : Kind(Func), Val(name), Arg1(A1), Arg2(A2) , Expr("Final") {}
 
+    Final(ValueKind K, Expr* inner) {
+      if (K == PrefixPlusPlus || K == PrefixMinusMinus || K == PostfixPlusPlus || K == PostfixMinusMinus)
+    {
+        Kind = K;
+        Arg1 = inner;
+        Expr::NodeTypeName = "Final";
+    }
+  }
+
     ValueKind getKind() { return Kind; }
     llvm::StringRef getVal() { return Val; }
 
@@ -267,34 +338,17 @@ class Final : public Expr
     {
       V.visit(*this);
     }
-};
 
+    virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    j["Kind"] = static_cast<int>(Kind);
+    j["Val"] = Val.str();
+    if (Arg1) j["Arg1"] = Arg1->toJson();
+    if (Arg2) j["Arg2"] = Arg2->toJson();
+    return j;
+  }
 
-// BinaryOp class represents a unary operation in the AST (i++ , ++i , i-- , --i)
-class UnaryOp : public Expr 
-{
-  public:
-    enum Operator {
-        PreIncrement,     // ++i
-        PostIncrement,    // i++
-        PreDecrement,     // --i
-        PostDecrement     // i--
-    };
-
-  private:
-      Expr* Operand;
-      Operator Op;
-
-  public:
-    UnaryOp(Operator op, Expr* operand)
-        : Op(op), Operand(operand) , Expr("UnaryOp") {}
-
-    Expr* getOperand() { return Operand; }
-    Operator getOperator() { return Op; }
-
-    virtual void accept(ASTVisitor& V) override {
-      V.visit(*this);
-    }
 };
 
 // BinaryOp class represents a binary operation in the AST (plus, minus, multiplication, division)
@@ -331,6 +385,16 @@ class BinaryOp : public Expr
   {
     V.visit(*this);
   }
+
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    j["Operator"] = static_cast<int>(Op);
+    if (Left) j["Left"] = Left->toJson();
+    if (Right) j["Right"] = Right->toJson();
+    return j;
+  }
+
 };
 
 // Assignment class represents an assignment expression in the AST
@@ -350,7 +414,7 @@ class Assignment : public Program
       PLE_Assign,     // PLE x y (x = x + y)  
       MIE_Assign,     // MIE x y (x = x - y)  
       AND_Assign,     // AND x y z (x = y & z)
-      OR_Assign       // OR x y z (x = y | z) 
+      OR_Assign,       // OR x y z (x = y | z) 
     };
   private:
     Final *Left;                             // Left-hand side Final (identifier)
@@ -373,10 +437,24 @@ class Assignment : public Program
   
   Final *getRight3() { return Right3; }
 
+  AssignKind getValueKind(){ return AK;}
+
   virtual void accept(ASTVisitor &V) override
   {
     V.visit(*this);
   }
+
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Left) j["Left"] = Left->toJson();
+    if (Right) j["Right"] = Right ? Right->toJson() : nullptr;
+    if (Right2) j["Right2"] = Right2 ? Right2->toJson() : nullptr;
+    if (Right3) j["Right3"] = Right3 ? Right3->toJson() : nullptr;
+    j["AK"] = static_cast<int>(AK);
+    return j;
+  }
+
 };
 
 // Comparison class represents a comparison expression in the AST
@@ -415,6 +493,15 @@ class Comparison : public Logic
   {
     V.visit(*this);
   }
+
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    j["Operator"] = static_cast<int>(Op);
+    if (Left) j["Left"] = Left->toJson();
+    if (Right) j["Right"] = Right->toJson();
+    return j;
+  }
 };
 
 // LogicalExpr class represents a logical expression in the AST
@@ -449,6 +536,16 @@ class LogicalExpr : public Logic
   {
     V.visit(*this);
   }
+
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    j["Operator"] = static_cast<int>(Op);
+    if (Left) j["Left"] = Left->toJson();
+    if (Right) j["Right"] = Right->toJson();
+    return j;
+  }
+
 };
 
 class MathFunc : public Expr
@@ -472,6 +569,14 @@ class ToInt : public MathFunc
   {
     V.visit(*this);
   }
+
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Value) j["Value"] = Value->toJson();
+    return j;
+  }
+
 };
 
 class ToFloat : public MathFunc
@@ -486,6 +591,12 @@ class ToFloat : public MathFunc
   virtual void accept(ASTVisitor &V) override
   {
     V.visit(*this);
+  }
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Value) j["Value"] = Value->toJson();
+    return j;
   }
 };
 
@@ -502,6 +613,12 @@ class ToBool : public MathFunc
   {
     V.visit(*this);
   }
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Value) j["Value"] = Value->toJson();
+    return j;
+  }
 };
 
 class Abs : public MathFunc
@@ -516,6 +633,12 @@ class Abs : public MathFunc
   virtual void accept(ASTVisitor &V) override
   {
     V.visit(*this);
+  }
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Value) j["Value"] = Value->toJson();
+    return j;
   }
 };
 
@@ -539,6 +662,12 @@ class Length : public ArrayFunc
   {
     V.visit(*this);
   }
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Array) j["Array"] = Array->toJson();
+    return j;
+  }
 };
 
 class Max : public ArrayFunc
@@ -553,6 +682,12 @@ class Max : public ArrayFunc
   virtual void accept(ASTVisitor &V) override
   {
     V.visit(*this);
+  }
+  virtual nlohmann::json toJson() const override {
+      nlohmann::json j;
+      j["type"] = NodeTypeName;
+      if (Array) j["Array"] = Array->toJson();
+      return j;
   }
 };
 
@@ -572,6 +707,13 @@ class Index : public ArrayFunc
   {
     V.visit(*this);
   }
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Array) j["Array"] = Array->toJson();
+    if (Position) j["Position"] = Position->toJson();
+    return j;
+  }
 };
 
 class Find : public ArrayFunc
@@ -589,6 +731,13 @@ class Find : public ArrayFunc
   virtual void accept(ASTVisitor &V) override
   {
     V.visit(*this);
+  }
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Array) j["Array"] = Array->toJson();
+    if (Condition) j["Condition"] = Condition->toJson();
+    return j;
   }
 };
 
@@ -610,6 +759,15 @@ class RangeComprehension : public ArrayFunc
   virtual void accept(ASTVisitor &V) override
   {
     V.visit(*this);
+  }
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (GeneratorExpr) j["GeneratorExpr"] = GeneratorExpr->toJson();
+    if (LoopVar) j["LoopVar"] = LoopVar->toJson();
+    if (Array) j["Array"] = Array->toJson();
+    if (Condition) j["Condition"] = Condition->toJson();
+    return j;
   }
 };
 
@@ -633,6 +791,16 @@ class ForStmt : public Program
     virtual void accept(ASTVisitor& V) override {
         V.visit(*this);
     }
+
+    virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Init) j["Init"] = Init->toJson();
+    if (Condition) j["Condition"] = Condition->toJson();
+    if (Update) j["Update"] = Update->toJson();
+    if (Body) j["Body"] = Body->toJson();
+    return j;
+  }
 };
 
 class ForeachStmt : public Program
@@ -652,6 +820,58 @@ class ForeachStmt : public Program
     virtual void accept(ASTVisitor &V) override {
       V.visit(*this);
     }
+    virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    j["Iterator"] = iterator;
+    j["Array"] = array;
+    if (body) j["Body"] = body->toJson();
+    return j;
+  }
+};
+
+class ElseStmt : public Program
+{
+  private:
+    STMs* body;
+
+  public:
+    ElseStmt(STMs* body) : body(body) , Program("ElseStmt") {}
+    STMs *getBody() { return body; }
+
+    virtual void accept(ASTVisitor &V) override {
+        V.visit(*this);
+    }
+    virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (body) j["Body"] = body->toJson();
+    return j;
+  }
+};
+
+class ElseIfStmt : public Program
+{
+  private:
+    Logic *condition;
+    STMs* body;
+
+  public:
+    ElseIfStmt(Logic *Cond,STMs *Assignments) : condition(Cond), body(Assignments) , Program("ElseIfStmt") {}
+
+    Logic *getCondition() { return condition; }
+    STMs *getBody() { return body; }
+
+    virtual void accept(ASTVisitor &V) override {
+      V.visit(*this);
+    }
+    virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (condition) j["Condition"] = condition->toJson();
+    if (body) j["Body"] = body->toJson();
+    return j;
+  }
 };
 
 class IfStmt : public Program
@@ -683,37 +903,19 @@ class IfStmt : public Program
   virtual void accept(ASTVisitor &V) override {
       V.visit(*this);
   }
-};
+  virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (condition) j["Condition"] = condition->toJson();
+    if (IfBody) j["IfBody"] = IfBody->toJson();
+    
+    nlohmann::json elseifArray = nlohmann::json::array();
+    for(auto e : elseIfs) elseifArray.push_back(e->toJson());
+    j["ElseIfs"] = elseifArray;
 
-class ElseIfStmt : public Program
-{
-  private:
-    Logic *condition;
-    STMs* body;
-
-  public:
-    ElseIfStmt(Logic *Cond,STMs *Assignments) : condition(Cond), body(Assignments) , Program("ElseIfStmt") {}
-
-    Logic *getCondition() { return condition; }
-    STMs *getBody() { return body; }
-
-    virtual void accept(ASTVisitor &V) override {
-      V.visit(*this);
-    }
-};
-
-class ElseStmt : public Program
-{
-  private:
-    STMs* body;
-
-  public:
-    ElseStmt(STMs* body) : body(body) , Program("ElseStmt") {}
-    STMs *getBody() { return body; }
-
-    virtual void accept(ASTVisitor &V) override {
-        V.visit(*this);
-    }
+    if (ElseBlock) j["Else"] = ElseBlock->toJson();
+    return j;
+  }
 };
 
 class PrintStmt : public Program
@@ -730,6 +932,13 @@ class PrintStmt : public Program
     {
       V.visit(*this);
     }
+
+    virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    if (Value) j["Value"] = Value->toJson();
+    return j;
+  }
 };
 
 class CaseStmt : public Program 
@@ -766,6 +975,22 @@ class CaseStmt : public Program
     virtual void accept(ASTVisitor& V) override {
         V.visit(*this);
     }
+
+    virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+    j["ValueType"] = static_cast<int>(type);
+
+    switch(type) {
+        case ValueType::Int: j["Value"] = intValue; break;
+        case ValueType::Float: j["Value"] = floatValue; break;
+        case ValueType::Bool: j["Value"] = boolValue; break;
+        case ValueType::Identifier: j["Value"] = identifier; break;
+    }
+
+    if (body) j["Body"] = body->toJson();
+    return j;
+  }
 };
 
 class MatchStmt : public Program
@@ -785,11 +1010,23 @@ class MatchStmt : public Program
         V.visit(*this);
     }
 
+    virtual nlohmann::json toJson() const override {
+    nlohmann::json j;
+    j["type"] = NodeTypeName;
+
+    if (condition) j["Condition"] = condition->toJson();
+
+    nlohmann::json casesArray = nlohmann::json::array();
+    for(auto c : cases) casesArray.push_back(c->toJson());
+    j["Cases"] = casesArray;
+
+    return j;
+  }
+
     ~MatchStmt() {
       delete condition;
       for(auto c : cases) delete c;
   }
-
 };
 
 #endif

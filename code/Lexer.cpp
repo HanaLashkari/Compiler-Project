@@ -107,10 +107,6 @@ void Lexer::next(Token &token)
             kind = Token::KW_match;
         else if (Name == "case")
             kind = Token::KW_case;
-        else if (Name == "default")
-            kind = Token::KW_default;
-        else if (Name == "break")
-            kind = Token::KW_break;
         else if (Name == "and")
             kind = Token::KW_and;
         else if (Name == "or")

@@ -31,7 +31,8 @@ public:
         colon,          // :
         quote,          // "
         plus,           // +
-        plus_plus,      // ++      //hanie  
+        plus_plus,      // ++  
+        minus_minus,    // --     
         minus,          // -
         star,           // *
         slash,          // /
@@ -39,49 +40,46 @@ public:
         exp,            // ^
         l_paren,        // (
         r_paren,        // )
-        l_brace,        // {        //hanie
-        r_brace,        // }        //hanie
-        l_braket,       // [        //hanie
-        r_braket,       // ]        //hanie
+        l_brace,        // {      
+        r_brace,        // }      
+        l_braket,       // [       
+        r_braket,       // ]      
         KW_int,         // int
         KW_array,       //array   
-        KW_if,          // if      //hanie
-        KW_else_if,     // else if //hanie
-        KW_else,        // else    //hanie
+        KW_if,          // if     
+        KW_else_if,     // else if 
+        KW_else,        // else   
         KW_and,         // and
         KW_or,          // or
-        KW_to_int,      // to_int             //Hana
-        KW_to_float,    // to_float           //Hana
-        KW_to_bool,     // to_bool            //Hana
-        KW_abs,         // abs                //Hana
-        KW_length,      // length             //Hana
-        KW_max,         // max                //Hana
-        KW_index,       // index              //Hana
-        KW_find,        // find               //Hana
-        KW_for ,        //for                //hanie
-        KW_foreach ,    //foreach            //hanie
-        KW_in ,         //in                 //hanie
-        KW_iter,        //iteration          //hanie
-        KW_print,       //print              //reza
-        KW_var,         //var                //reza
-        KW_float,       //float              //reza
-        KW_bool,        //bool               //reza
-        KW_ADD,         //ADD                //reza
-        KW_SUB,         //SUB                //reza
-        KW_MUL,         //MUL                //reza
-        KW_DIV,         //DIV                //reza
-        KW_MOD,         //MOD                //reza
-        KW_INC,         //INC                //reza
-        KW_DEC,         //DEC                //reza
-        KW_PLE,         //PLE                //reza
-        KW_MIE,         //MIE                //reza
-        KW_AND,         //AND                //reza
-        KW_OR,          //OR                 //reza
-        KW_match,       //match              //reza
-        KW_case,        //case               //reza
-        KW_default,     //default            //reza
-        KW_break,       //break              //reza
-        minus_minus,    //--                 //reza
+        KW_to_int,      // to_int            
+        KW_to_float,    // to_float          
+        KW_to_bool,     // to_bool           
+        KW_abs,         // abs               
+        KW_length,      // length            
+        KW_max,         // max               
+        KW_index,       // index             
+        KW_find,        // find              
+        KW_for ,        //for                
+        KW_foreach ,    //foreach            
+        KW_in ,         //in                 
+        KW_iter,        //iteration          
+        KW_print,       //print             
+        KW_var,         //var               
+        KW_float,       //float             
+        KW_bool,        //bool              
+        KW_ADD,         //ADD               
+        KW_SUB,         //SUB               
+        KW_MUL,         //MUL               
+        KW_DIV,         //DIV               
+        KW_MOD,         //MOD               
+        KW_INC,         //INC               
+        KW_DEC,         //DEC               
+        KW_PLE,         //PLE               
+        KW_MIE,         //MIE               
+        KW_AND,         //AND               
+        KW_OR,          //OR                
+        KW_match,       //match             
+        KW_case,        //case                       
         KW_true,        //true
         KW_false,       //false
     };
@@ -171,8 +169,6 @@ public:
         case KW_OR: return "KW_OR";
         case KW_match: return "KW_match";
         case KW_case: return "KW_case";
-        case KW_default: return "KW_default";
-        case KW_break: return "KW_break";
         case KW_true: return "KW_true";
         case KW_false: return "KW_false";
         case quote: return "Quote";

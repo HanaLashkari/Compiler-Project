@@ -48,7 +48,6 @@ class Parser
     Expr *parseFinal();
     Expr *parseFactor();
     Expr *parseIdentifierC();
-    Expr *parseUnaryOp();
     Logic *parseLogic();
     Logic *parseComparison();
     Program * parseStatement();
