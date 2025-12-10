@@ -78,8 +78,7 @@ public:
         KW_MIE,         //MIE               
         KW_AND,         //AND               
         KW_OR,          //OR                
-        KW_match,       //match             
-        KW_case,        //case                       
+        KW_match,       //match                                 
         KW_true,        //true
         KW_false,       //false
     };
@@ -168,7 +167,6 @@ public:
         case KW_AND: return "KW_AND";
         case KW_OR: return "KW_OR";
         case KW_match: return "KW_match";
-        case KW_case: return "KW_case";
         case KW_true: return "KW_true";
         case KW_false: return "KW_false";
         case quote: return "Quote";

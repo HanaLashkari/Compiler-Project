@@ -287,275 +287,137 @@ Declaration* Parser::parseDec()
     advance();
 }
 
-Assignment *Parser::parseAssign()
+Assignment* Parser::parseAssign()
 {
-    TRACE_FUNC_TOKEN(); 
-        Expr *E;
-        Final *F;
-        Final *F2;
-        Final *F3;
-        Assignment::AssignKind AK;
+    TRACE_FUNC_TOKEN();
+    Expr* E = nullptr;
+    Final* F = nullptr;
+    Final* F2 = nullptr;
+    Final* F3 = nullptr;
+    Assignment::AssignKind AK;
 
-        if (Tok.is(Token::KW_ADD))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr){
-                std::cerr << "Expected 'F2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-
-            F3 = (Final *)(parseFinal());
-            if (F3 == nullptr){
-                std::cerr << "Expected 'F3', skipping token '" << Tok.getText().str() << "'\n";
-            }
-
-            return new Assignment(F, F2, F3, Assignment::ADD_Assign);
-        }
-        else if (Tok.is(Token::KW_SUB))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr) {
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr) {
-                std::cerr << "Expected 'F2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F3 = (Final *)(parseFinal());
-            if (F3 == nullptr){
-                std::cerr << "Expected 'F3', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, F2, F3, Assignment::SUB_Assign);
-        }
-        else if (Tok.is(Token::KW_MUL))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr){
-                std::cerr << "Expected 'F2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F3 = (Final *)(parseFinal());
-            if (F3 == nullptr) {
-                std::cerr << "Expected 'F3', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, F2, F3, Assignment::MUL_Assign);
-        }
-        else if (Tok.is(Token::KW_DIV))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr){
-                std::cerr << "Expected 'F2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F3 = (Final *)(parseFinal());
-            if (F3 == nullptr){
-                std::cerr << "Expected 'F3', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, F2, F3, Assignment::DIV_Assign);
-        }
-        else if (Tok.is(Token::KW_MOD))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr){
-                std::cerr << "Expected 'F2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F3 = (Final *)(parseFinal());
-            if (F3 == nullptr){
-                std::cerr << "Expected 'F3', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, F2, F3, Assignment::MOD_Assign);
-        }
-        else if (Tok.is(Token::KW_INC))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, Assignment::INC_Assign);
-        }
-        else if (Tok.is(Token::KW_DEC))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, Assignment::DEC_Assign);
-        }
-        else if (Tok.is(Token::KW_PLE))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr){
-                std::cerr << "Expected 'F2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, F2, Assignment::PLE_Assign);
-        }
-        else if (Tok.is(Token::KW_MIE))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr){
-                std::cerr << "Expected 'F2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, F2, Assignment::MIE_Assign);
-        }
-        else if (Tok.is(Token::KW_AND))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'F1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr){
-                std::cerr << "Expected 'F2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F3 = (Final *)(parseFinal());
-            if (F3 == nullptr){
-                std::cerr << "Expected 'F3', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, F2, F3, Assignment::AND_Assign);
-        }
-        else if (Tok.is(Token::KW_OR))
-        {
-            advance();
-            F = (Final *)(parseFinal());
-            if (F == nullptr){
-                std::cerr << "Expected 'Final1', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F2 = (Final *)(parseFinal());
-            if (F2 == nullptr){
-                std::cerr << "Expected 'Final2', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            F3 = (Final *)(parseFinal());
-            if (F3 == nullptr){
-                std::cerr << "Expected 'Final3', skipping token '" << Tok.getText().str() << "'\n";
-            }
-            return new Assignment(F, F2, F3, Assignment::OR_Assign);
-        }
-
-        F = (Final *)(parseFinal());
-        if (F == nullptr)
-        {
-            std::cerr << "Expected 'Final', skipping token '" << Tok.getText().str() << "'\n";
-            advance(); //**
-        }
-
-        if (Tok.is(Token::assign))
-        {
-            AK = Assignment::Assign;
-        }
-        else
-        {
-            std::cerr << "Expected '=', skipping token '" << Tok.getText().str() << "'\n";
-            advance(); //**
-        }
+    if (Tok.is(Token::KW_ADD) || Tok.is(Token::KW_SUB) || Tok.is(Token::KW_MUL) ||
+        Tok.is(Token::KW_DIV) || Tok.is(Token::KW_MOD) || Tok.is(Token::KW_INC) ||
+        Tok.is(Token::KW_DEC) || Tok.is(Token::KW_PLE) || Tok.is(Token::KW_MIE) ||
+        Tok.is(Token::KW_AND) || Tok.is(Token::KW_OR))
+    {
+        Token::TokenKind op = Tok.getKind();
         advance();
+        F = (Final*)parseFinal();
 
-        if (Tok.is(Token::l_braket))
+        if (op == Token::KW_ADD || op == Token::KW_SUB || op == Token::KW_MUL ||
+            op == Token::KW_DIV || op == Token::KW_MOD || op == Token::KW_AND || op == Token::KW_OR)
         {
-            advance(); // consume '['
-            if (Tok.is(Token::KW_for))
+            F2 = (Final*)parseFinal();
+            F3 = (Final*)parseFinal();
+            Assignment::AssignKind kinds[] = {
+                Assignment::ADD_Assign, Assignment::SUB_Assign, Assignment::MUL_Assign,
+                Assignment::DIV_Assign, Assignment::MOD_Assign, Assignment::AND_Assign, Assignment::OR_Assign
+            };
+            int idx = 0;
+            switch(op){
+                case Token::KW_ADD: idx=0; break;
+                case Token::KW_SUB: idx=1; break;
+                case Token::KW_MUL: idx=2; break;
+                case Token::KW_DIV: idx=3; break;
+                case Token::KW_MOD: idx=4; break;
+                case Token::KW_AND: idx=5; break;
+                case Token::KW_OR:  idx=6; break;
+            }
+            return new Assignment(F, F2, F3, kinds[idx]);
+        }
+        else if (op == Token::KW_PLE || op == Token::KW_MIE)
+        {
+            F2 = (Final*)parseFinal();
+            return new Assignment(F, F2, (op == Token::KW_PLE) ? Assignment::PLE_Assign : Assignment::MIE_Assign);
+        }
+        else if (op == Token::KW_INC || op == Token::KW_DEC)
+        {
+            return new Assignment(F, (op == Token::KW_INC) ? Assignment::INC_Assign : Assignment::DEC_Assign);
+        }
+    }
+
+    F = (Final*)parseFinal();
+
+    if (!F)
+    {
+        std::cerr << "Expected 'Final', skipping token '" << Tok.getText().str() << "'\n";
+        advance();
+    }
+
+    if (Tok.is(Token::assign))
+        AK = Assignment::Assign;
+    else
+    {
+        std::cerr << "Expected '=', skipping token '" << Tok.getText().str() << "'\n";
+        advance();
+    }
+    advance();
+
+    if (Tok.is(Token::l_braket))
+    {
+        advance();
+        Expr* Gen = parseExpr();
+        if (Tok.is(Token::KW_for))
+        {
+            advance();
+            Final* LoopVar = nullptr;
+            if (Tok.is(Token::ident))
+            {
+                LoopVar = new Final(Final::Ident, Tok.getText());
+                advance();
+            }
+
+            if (!Tok.is(Token::KW_in))
+            {
+                std::cerr << "Expected 'in', got '" << Tok.getText().str() << "'\n";
+                advance();
+            }
+            advance();
+
+            Expr* Source = parseExpr();
+            Logic* Cond = nullptr;
+            if (Tok.is(Token::KW_if))
             {
                 advance();
-                if (!Tok.is(Token::ident)) {
-                    std::cerr << "Expected 'identifier', got '" << Tok.getText().str() << "'\n";
-                    advance();
-                }
-                Final* LoopVar = new Final(Final::Ident, Tok.getText());
-                advance();
-
-                if (!Tok.is(Token::KW_in)) 
-                {
-                    std::cerr << "Expected 'in', got '" << Tok.getText().str() << "'\n";
-                    advance();
-                }
-                advance();
-
-                Expr* Source = parseExpr();
-                Logic* Cond = nullptr;
-
-                if (Tok.is(Token::KW_if)) {
-                    advance();
-                    Cond = parseLogic();
-                }else{
-                    std::cerr << "Expected 'if', got '" << Tok.getText().str() << "'\n";
-                    advance();
-                }
-
-                if (!Tok.is(Token::r_braket))
-                {
-                    std::cerr << "Expected ']', got '" << Tok.getText().str() << "'\n";
-                    advance();
-                }
-                advance();
-
-                return new Assignment(
-                        VarName,
-                        Declaration::Type::Array,
-                        new RangeComprehension(First, LoopVar, Source, Cond)
-                );
-            }
-
-            while (!Tok.is(Token::r_braket) && !Tok.is(Token::eoi)) {
-                ArrayInitializer.push_back(First);
-                if (Tok.is(Token::comma)) {
-                    advance();
-                    First = parseExpr();
-                }
-                else break;
+                Cond = parseLogic();
             }
 
             if (!Tok.is(Token::r_braket))
-            {
-                std::cerr << "Expected ']', got '" << Tok.getText().str() << "'\n";
                 advance();
-            }
+            else
+                advance();
+
+            return new Assignment(F, Declaration::Type::Array, new RangeComprehension(Gen, LoopVar, Source, Cond));
+        }
+
+        std::vector<Expr*> ArrayInitializer;
+        ArrayInitializer.push_back(Gen);
+        while (Tok.is(Token::comma))
+        {
             advance();
-            return new Assignment(VarName, ArrayInitializer);
+            Expr* Next = parseExpr();
+            if (Next) ArrayInitializer.push_back(Next);
         }
 
-        Expr* First = parseExpr();
-        E = parseExpr();
-        if(E){
-            return new Assignment(F, E, AK);
-        }
-        else{
-            std::cerr << "Expected 'Assignment', skipping token '" << Tok.getText().str() << "'\n";
-            advance(); //**
-        }
+        if (!Tok.is(Token::r_braket))
+            advance();
+        else
+            advance();
 
-        std::cerr << "Unexpected2, skipping token '" << Tok.getText().str() << "'\n";
-        advance(); //**
+        if (Tok.is(Token::semicolon))
+            advance();
+
+        return new Assignment(F, Declaration::Type::Array, ArrayInitializer.front());
+    }
+
+    E = parseExpr();
+    if (E)
+        return new Assignment(F, E, AK);
+
+    std::cerr << "Unexpected token in assignment: '" << Tok.getText().str() << "'\n";
+    advance();
+    return nullptr;
 }
 
 Expr *Parser::parseExpr()
@@ -1539,11 +1401,9 @@ PrintStmt *Parser::parsePrint()
         }
         advance();
 
-        if (!Tok.is(Token::semicolon)){
-            std::cerr << "Expected ';', skipping token '" << Tok.getText().str() << "'\n";
-            advance(); //**
+        if (Tok.is(Token::semicolon)){
+            advance();
         }
-        advance();
         return new PrintStmt(E);
 }
 
@@ -1562,18 +1422,15 @@ MatchStmt* Parser::parseMatch()
         advance(); //**
     }
 
-
     if (!Tok.is(Token::l_brace)){
-        std::cerr << "Expected '[', skipping token '" << Tok.getText().str() << "'\n";
+        std::cerr << "Expected '{', skipping token '" << Tok.getText().str() << "'\n";
         advance(); //**
     }
     advance(); // consume '{'
 
     llvm::SmallVector<CaseStmt*, 8> Cases;
 
-    while (Tok.is(Token::KW_case)) {
-        advance(); // consume 'case'
-
+    while (!Tok.is(Token::r_brace) && !Tok.is(Token::eoi)) {
         Expr* CaseValue = parseExpr(); // expr
         if (!CaseValue){
             std::cerr << "Expected 'Case', skipping token '" << Tok.getText().str() << "'\n";
@@ -1594,16 +1451,13 @@ MatchStmt* Parser::parseMatch()
         }
         Cases.push_back(new CaseStmt(CaseValue, Body));
 
-        if (!Tok.is(Token::comma)){
-            std::cerr << "Expected ',', skipping token '" << Tok.getText().str() << "'\n";
-            advance(); //**
+        if (Tok.is(Token::comma)){
+            advance();
         }
-
-        advance();
     }
 
     if (!Tok.is(Token::r_brace)){
-        std::cerr << "Expected ']', skipping token '" << Tok.getText().str() << "'\n";
+        std::cerr << "Expected '}', skipping token '" << Tok.getText().str() << "'\n";
         advance(); //**
     }
     advance(); // consume '}'

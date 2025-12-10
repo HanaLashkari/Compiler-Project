@@ -104,8 +104,6 @@ void Lexer::next(Token &token)
             kind = Token::KW_OR;
         else if (Name == "match")
             kind = Token::KW_match;
-        else if (Name == "case")
-            kind = Token::KW_case;
         else if (Name == "and")
             kind = Token::KW_and;
         else if (Name == "or")
