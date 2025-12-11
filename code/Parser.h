@@ -50,7 +50,7 @@ class Parser
     Expr *parseIdentifierC();
     Logic *parseLogic();
     Logic *parseComparison();
-    Program * parseStatement();
+    AST * parseStatement();
     STMs *parseBlock();
     IfStmt *parseIf();           
     IterStmt *parseIter();       

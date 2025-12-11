@@ -68,7 +68,6 @@ void Lexer::next(Token &token)
         llvm::StringRef Name(BufferPtr, end - BufferPtr);
         Token::TokenKind kind;
 
-        //reza
         if (Name == "print")
             kind = Token::KW_print;
         else if (Name == "var")
@@ -105,8 +104,6 @@ void Lexer::next(Token &token)
             kind = Token::KW_OR;
         else if (Name == "match")
             kind = Token::KW_match;
-        else if (Name == "case")
-            kind = Token::KW_case;
         else if (Name == "and")
             kind = Token::KW_and;
         else if (Name == "or")
@@ -115,10 +112,6 @@ void Lexer::next(Token &token)
             kind = Token::KW_true;
         else if (Name == "false")
             kind = Token::KW_false;
-        //reza
-
-
-        //Hana
         else if (Name == "to_int")
             kind = Token::KW_to_int;
         else if (Name == "to_float")
@@ -135,9 +128,6 @@ void Lexer::next(Token &token)
             kind = Token::KW_index;
         else if (Name == "find")
             kind = Token::KW_find;
-        //Hana
-        
-        //hanie
         else if (Name == "for")
             kind = Token::KW_for;
         else if (Name == "iteration")
@@ -146,7 +136,6 @@ void Lexer::next(Token &token)
             kind = Token:: KW_foreach;
         else if (Name == "in")
             kind = Token::KW_in;
-        
         else if (Name == "else"){
             const char* temp = BufferPtr + (end - BufferPtr);
             while (charinfo::isWhitespace(*temp)) ++temp;
@@ -162,9 +151,6 @@ void Lexer::next(Token &token)
         }
         else if (Name == "if")
             kind = Token::KW_if;
-        //hanie
-        
-
         else
             kind = Token::ident;
         // generate the token
@@ -172,22 +158,27 @@ void Lexer::next(Token &token)
         return;
     }
     // check for numbers
-    else if (charinfo::isDigit(*BufferPtr))
+else if (charinfo::isDigit(*BufferPtr) || ((*BufferPtr == '+' || *BufferPtr == '-') && charinfo::isDigit(*(BufferPtr + 1))))
     {
-        const char *end = BufferPtr + 1;
+        const char *start = BufferPtr; 
+        const char *end = BufferPtr;
+        if (*end == '+' || *end == '-')
+            end++;
+
         while (charinfo::isDigit(*end))
-            ++end;
-        // check for decimal part
-        if (*end == '.' && charinfo::isDigit(*(end+1))) {
-            ++end;
-            while(charinfo::isDigit(*end)) ++end;
+            end++;
+
+        // decimal part
+        if (*end == '.' && charinfo::isDigit(*(end + 1))) {
+            end++;
+            while (charinfo::isDigit(*end))
+                end++;
             formToken(token, end, Token::number_float);
         } else {
             formToken(token, end, Token::number_int);
         }
         return;
     }
-
     else if (charinfo::isSpecialSign(*BufferPtr))
     {
         const char *end = BufferPtr + 1;
@@ -211,9 +202,9 @@ void Lexer::next(Token &token)
             kind = Token::lte;
         else if (Sign == "+")
             kind = Token::plus;
-        else if (Sign == "++")   //hanie
+        else if (Sign == "++")
             kind = Token::plus_plus;
-        else if (Sign == "--")   //reza
+        else if (Sign == "--")
             kind = Token::minus_minus;
         else if (Sign == "->") 
             kind = Token::arrow;

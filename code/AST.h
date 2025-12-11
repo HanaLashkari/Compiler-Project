@@ -75,30 +75,42 @@ public:
 
 };
 
-// AST class serves as the base class for all AST nodes
 #include <iostream>
 #include <atomic>
-#include <nlohmann/json.hpp> 
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <vector>
+#include <string>
+
 
 class AST 
 {
   protected:
     const char* NodeTypeName;
+    int id;
 
   public:
     AST(const char* name) : NodeTypeName(name) {
         static std::atomic<int> nodeCount{0};
-        nodeCount++;
-        std::cout << "Created AST node #" << nodeCount.load()
+        id = nodeCount++;
+        std::cout << "Created AST node #" << id
                   << " of type " << NodeTypeName << std::endl;
     }
 
     virtual void accept(ASTVisitor &V) = 0;
     virtual nlohmann::json toJson() const = 0;
+    virtual std::vector<AST*> getChildren() const { return {}; }
     virtual ~AST() {}
+
+    void toDot(std::ofstream &out) const {
+        out << "  " << id << " [label=\"" << NodeTypeName << "\"];\n";
+        for (auto child : getChildren()) {
+            out << "  " << id << " -> " << child->id << ";\n";
+            child->toDot(out);
+        }
+    }
 };
 
-// Expr class represents an expression in the AST
 class Expr : public AST
 {
   public:
@@ -113,31 +125,31 @@ class Logic : public Expr
     Logic(const char* name) : Expr(name) {}  
 };
 
-// Program class represents a group of expressions in the AST
 class Program : public AST
 {
   using dataVector = llvm::SmallVector<AST *>;
 
   private:
-    dataVector data;                          // Stores the list of expressions
+    dataVector data;
 
   public:
-  Program(llvm::SmallVector<AST *> data) : data(data) , AST("Program") {}
-  Program() : AST("Program") {}
-  Program(const char* name) : AST(name) {}  
+    Program(llvm::SmallVector<AST *> data) : data(data) , AST("Program") {}
+    Program() : AST("Program") {}
+    Program(const char* name) : AST(name) {}
 
-  llvm::SmallVector<AST *> getdata() { return data; }
+    llvm::SmallVector<AST *> getdata() { return data; }
 
-  dataVector::const_iterator begin() { return data.begin(); }
+    dataVector::const_iterator begin() { return data.begin(); }
+    dataVector::const_iterator end() { return data.end(); }
 
-  dataVector::const_iterator end() { return data.end(); }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
+    virtual std::vector<AST*> getChildren() const {
+        std::vector<AST*> children(data.begin(), data.end());
+        return children;
+    }
 
-  virtual nlohmann::json toJson() const override {
+    virtual nlohmann::json toJson() const override {
         nlohmann::json j;
         j["type"] = NodeTypeName;
         j["nodes"] = nlohmann::json::array();
@@ -148,55 +160,43 @@ class Program : public AST
     }
 };
 
-class STMs : public Program 
+class STMs : public AST 
 {
   private:
-    std::vector<Program*> statements;
+    std::vector<AST*> statements;
 
   public:
-    STMs() : Program("STMs") {}
+    STMs() : AST("STMs") {}
 
-    void add(Program* stmt) {
-        statements.push_back(stmt);
+    void add(AST* stmt) { statements.push_back(stmt); }
+    const std::vector<AST*>& getStatements() const { return statements; }
+    size_t size() const { return statements.size(); }
+
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
+
+    virtual ~STMs() {
+        for (auto s : statements) delete s;
     }
 
-    const std::vector<Program*>& getStatements() const {
+    virtual std::vector<AST*> getChildren() const {
         return statements;
     }
 
-    size_t size() const { return statements.size(); }
-
-    virtual void accept(ASTVisitor &V) override {
-        V.visit(*this);
-    }
-
-    virtual ~STMs() {
-        for (auto s : statements)
-            delete s;
-    }
-
     virtual nlohmann::json toJson() const override {
-      nlohmann::json j;
-      j["type"] = NodeTypeName;
-      j["statements"] = nlohmann::json::array();
-      for (auto stmt : statements) {
-          j["statements"].push_back(stmt->toJson());
-      }
-      return j;
-  }
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["statements"] = nlohmann::json::array();
+        for (auto stmt : statements) {
+            j["statements"].push_back(stmt->toJson());
+        }
+        return j;
+    }
 };
 
-// Declaration class represents a variable declaration with an initializer in the AST
 class Declaration : public Program
 {
   public:
-    enum class Type
-    {
-      Int,
-      Float,
-      Bool,
-      Array
-    };
+    enum class Type { Int, Float, Bool, Array };
 
   private:
     llvm::StringRef Name;
@@ -211,46 +211,47 @@ class Declaration : public Program
 
     llvm::StringRef getName() const { return Name; }
     Type getVarType() const { return VarType; }
-
     Expr *getInitializer() const { return Initializer; }
     const std::vector<Expr *> &getArrayInitializer() const { return ArrayInitializer; }
 
-    void accept(ASTVisitor &V)override {
-      V.visit(*this);
+    void accept(ASTVisitor &V) override { V.visit(*this); }
+
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (Initializer) children.push_back(Initializer);
+        for (auto *expr : ArrayInitializer) children.push_back(expr);
+        return children;
     }
 
-    
     virtual nlohmann::json toJson() const override {
-      nlohmann::json j;
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["name"] = Name.str();
+        switch (VarType) {
+            case Type::Int:   j["varType"] = "int";   break;
+            case Type::Float: j["varType"] = "float"; break;
+            case Type::Bool:  j["varType"] = "bool";  break;
+            case Type::Array: j["varType"] = "array"; break;
+        }
 
-      j["type"] = NodeTypeName;
-      j["name"] = Name.str();
-      switch (VarType) {
-          case Type::Int:   j["varType"] = "int";   break;
-          case Type::Float: j["varType"] = "float"; break;
-          case Type::Bool:  j["varType"] = "bool";  break;
-          case Type::Array: j["varType"] = "array"; break;
-      }
+        if (Initializer != nullptr) {
+            j["initializer"] = Initializer->toJson();
+        }
+        else if (!ArrayInitializer.empty()) {
+            nlohmann::json arr = nlohmann::json::array();
+            for (auto *expr : ArrayInitializer) {
+                arr.push_back(expr->toJson());
+            }
+            j["initializer"] = arr;
+        }
+        else {
+            j["initializer"] = nullptr;
+        }
 
-      if (Initializer != nullptr) {
-          j["initializer"] = Initializer->toJson();
-      }
-      else if (!ArrayInitializer.empty()) {
-          nlohmann::json arr = nlohmann::json::array();
-          for (auto *expr : ArrayInitializer) {
-              arr.push_back(expr->toJson());
-          }
-          j["initializer"] = arr;
-      }
-      else {
-          j["initializer"] = nullptr;
-      }
-
-      return j;
-  }
+        return j;
+    }
 };
 
-// Represents array access in your grammar: Identifier "[" expr "]"
 class ArrayIteration : public Expr
 {
   private:
@@ -258,42 +259,33 @@ class ArrayIteration : public Expr
     Expr *IndexExpr;
 
   public:
-    ArrayIteration(llvm::StringRef Name, Expr *Index) : ArrayName(Name), IndexExpr(Index) , Expr("Array Iteration") {}
+    ArrayIteration(llvm::StringRef Name, Expr *Index)
+        : ArrayName(Name), IndexExpr(Index), Expr("Array Iteration") {}
 
     llvm::StringRef getArrayName() const { return ArrayName; }
     Expr *getIndexExpr() const { return IndexExpr; }
 
-    void accept(ASTVisitor &V) override {
-      V.visit(*this);
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (IndexExpr) children.push_back(IndexExpr);
+        return children;
     }
-    virtual nlohmann::json toJson() const override {
-      nlohmann::json j;
-      j["type"] = NodeTypeName;
-      j["ArrayName"] = ArrayName.str();
-      if (IndexExpr) j["IndexExpr"] = IndexExpr->toJson();
-      return j;
-  }
 
+    void accept(ASTVisitor &V) override { V.visit(*this); }
+
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["ArrayName"] = ArrayName.str();
+        if (IndexExpr) j["IndexExpr"] = IndexExpr->toJson();
+        return j;
+    }
 };
 
-// Final class represents a Final in the AST (either an identifier or a number)
 class Final : public Expr
 {
   public:
-    enum ValueKind
-    {
-        Ident,     
-        NumberInt,
-        NumberFloat,
-        Boolean,
-        Func,       
-        Paren, 
-        PrefixPlusPlus,
-        PrefixMinusMinus,
-        PostfixPlusPlus,
-        PostfixMinusMinus,
-        None
-    };
+    enum ValueKind { Ident, NumberInt, NumberFloat, Boolean, Func, Paren, PrefixPlusPlus, PrefixMinusMinus, PostfixPlusPlus, PostfixMinusMinus, None };
 
   private:
     ValueKind Kind = None;
@@ -302,473 +294,415 @@ class Final : public Expr
     Expr* Arg2 = nullptr;
 
   public:
-  
-    // Identifier, number, boolean
-    Final(ValueKind K, llvm::StringRef V)
-        : Kind(K), Val(V) , Expr("Final") {}
-
-    // Parentheses
-    Final(Expr* inner)
-        : Kind(Paren), Arg1(inner) , Expr("Final") {}
-
-    // Functions with 1 argument (abs, to_int, length, max)
-    Final(llvm::StringRef name, Expr* A1)
-        : Kind(Func), Val(name), Arg1(A1) , Expr("Final") {}
-
-    // Functions with 2 arguments (index, find)
-    Final(llvm::StringRef name, Expr* A1, Expr* A2)
-        : Kind(Func), Val(name), Arg1(A1), Arg2(A2) , Expr("Final") {}
-
+    Final(ValueKind K, llvm::StringRef V) : Kind(K), Val(V), Expr("Final") {}
+    Final(Expr* inner) : Kind(Paren), Arg1(inner), Expr("Final") {}
+    Final(llvm::StringRef name, Expr* A1) : Kind(Func), Val(name), Arg1(A1), Expr("Final") {}
+    Final(llvm::StringRef name, Expr* A1, Expr* A2) : Kind(Func), Val(name), Arg1(A1), Arg2(A2), Expr("Final") {}
     Final(ValueKind K, Expr* inner) {
-      if (K == PrefixPlusPlus || K == PrefixMinusMinus || K == PostfixPlusPlus || K == PostfixMinusMinus)
-    {
-        Kind = K;
-        Arg1 = inner;
-        Expr::NodeTypeName = "Final";
+        if (K == PrefixPlusPlus || K == PrefixMinusMinus || K == PostfixPlusPlus || K == PostfixMinusMinus) {
+            Kind = K;
+            Arg1 = inner;
+            Expr::NodeTypeName = "Final";
+        }
     }
-  }
 
     ValueKind getKind() { return Kind; }
     llvm::StringRef getVal() { return Val; }
-
     Expr* getArg1() { return Arg1; }
     Expr* getArg2() { return Arg2; }
 
-    virtual void accept(ASTVisitor& V) override
-    {
-      V.visit(*this);
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (Arg1) children.push_back(Arg1);
+        if (Arg2) children.push_back(Arg2);
+        return children;
     }
 
-    virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    j["Kind"] = static_cast<int>(Kind);
-    j["Val"] = Val.str();
-    if (Arg1) j["Arg1"] = Arg1->toJson();
-    if (Arg2) j["Arg2"] = Arg2->toJson();
-    return j;
-  }
+    virtual void accept(ASTVisitor& V) override { V.visit(*this); }
 
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["Kind"] = static_cast<int>(Kind);
+        j["Val"] = Val.str();
+        if (Arg1) j["Arg1"] = Arg1->toJson();
+        if (Arg2) j["Arg2"] = Arg2->toJson();
+        return j;
+    }
 };
 
-// BinaryOp class represents a binary operation in the AST (plus, minus, multiplication, division)
 class BinaryOp : public Expr
 {
   public:
-    enum Operator
-    {
-      Plus,
-      Minus,
-      Mul,
-      Div,
-      Mod,
-      Exp,
-      And,
-      Or
-    };
+    enum Operator { Plus, Minus, Mul, Div, Mod, Exp, And, Or };
 
   private:
-    Expr *Left;                               // Left-hand side expression
-    Expr *Right;                              // Right-hand side expression
-    Operator Op;                              // Operator of the binary operation
+    Expr *Left;
+    Expr *Right;
+    Operator Op;
 
   public:
-  BinaryOp(Operator Op, Expr *L, Expr *R) : Op(Op), Left(L), Right(R) , Expr("BinaryOp") {}
+    BinaryOp(Operator Op, Expr *L, Expr *R) : Op(Op), Left(L), Right(R), Expr("BinaryOp") {}
 
-  Expr *getLeft() { return Left; }
+    Expr *getLeft() { return Left; }
+    Expr *getRight() { return Right; }
+    Operator getOperator() { return Op; }
 
-  Expr *getRight() { return Right; }
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (Left) children.push_back(Left);
+        if (Right) children.push_back(Right);
+        return children;
+    }
 
-  Operator getOperator() { return Op; }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    j["Operator"] = static_cast<int>(Op);
-    if (Left) j["Left"] = Left->toJson();
-    if (Right) j["Right"] = Right->toJson();
-    return j;
-  }
-
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["Operator"] = static_cast<int>(Op);
+        if (Left) j["Left"] = Left->toJson();
+        if (Right) j["Right"] = Right->toJson();
+        return j;
+    }
 };
 
-// Assignment class represents an assignment expression in the AST
 class Assignment : public Program
 {
   public:
-    enum AssignKind
-    {
-      Assign,         // =
-      ADD_Assign,     // ADD x y z (x = y + z) 
-      SUB_Assign,     // SUB x y z (x = y - z) 
-      MUL_Assign,     // MUL x y z (x = y * z) 
-      DIV_Assign,     // DIV x y z (x = y / z) 
-      MOD_Assign,     // MOD x y z (x = y % z) 
-      INC_Assign,     // INC x (x++)           
-      DEC_Assign,     // DEC x (x--)           
-      PLE_Assign,     // PLE x y (x = x + y)  
-      MIE_Assign,     // MIE x y (x = x - y)  
-      AND_Assign,     // AND x y z (x = y & z)
-      OR_Assign,       // OR x y z (x = y | z) 
-    };
+    enum AssignKind { Assign, ADD_Assign, SUB_Assign, MUL_Assign, DIV_Assign, MOD_Assign, INC_Assign, DEC_Assign, PLE_Assign, MIE_Assign, AND_Assign, OR_Assign };
+
   private:
-    Final *Left;                             // Left-hand side Final (identifier)
-    Expr *Right;                              // Right-hand side expression (for binary ops)
-    Final *Right2;                            // Second right operand (for ADD, SUB, etc.)
-    Final *Right3;                             // Third right operand (for ADD, SUB, MUL, DIV, MOD, AND, OR)
-    AssignKind AK;                            // Kind of assignment
+    Final *Left;
+    Expr *Right;
+    Final *Right2;
+    Final *Right3;
+    AssignKind AK;
 
   public:
-  Assignment(Final *L, Expr *R, AssignKind AK) : Left(L), Right(R), Right2(nullptr), Right3(nullptr), AK(AK) , Program("Assignment") {}
-  Assignment(Final *L, Final *R1, Final *R2, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(R2), AK(AK) , Program("Assignment") {} // for ADD, SUB, MUL, DIV, MOD, AND, OR
-  Assignment(Final *L, Final *R1, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(nullptr), AK(AK) , Program("Assignment") {} // for PLE, MIE
-  Assignment(Final *L, AssignKind AK) : Left(L), Right(nullptr), Right2(nullptr), Right3(nullptr), AK(AK) , Program("Assignment") {} // for INC, DEC
+    Assignment(Final *L, Expr *R, AssignKind AK) : Left(L), Right(R), Right2(nullptr), Right3(nullptr), AK(AK), Program("Assignment") {}
+    Assignment(Final *L, Final *R1, Final *R2, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(R2), AK(AK), Program("Assignment") {}
+    Assignment(Final *L, Final *R1, AssignKind AK) : Left(L), Right(nullptr), Right2(R1), Right3(nullptr), AK(AK), Program("Assignment") {}
+    Assignment(Final *L, AssignKind AK) : Left(L), Right(nullptr), Right2(nullptr), Right3(nullptr), AK(AK), Program("Assignment") {}
+    Assignment(Final* L, Declaration::Type T, Expr* ArrayOrComprehension) : Left(L), Right(ArrayOrComprehension), Right2(nullptr), Right3(nullptr), AK(Assign), Program("Assignment") {}
 
-  Final *getLeft() { return Left; }
+    Final *getLeft() { return Left; }
+    Expr *getRight() { return Right; }
+    Final *getRight2() { return Right2; }
+    Final *getRight3() { return Right3; }
+    AssignKind getValueKind(){ return AK; }
 
-  Expr *getRight() { return Right; }
-  
-  Final *getRight2() { return Right2; }
-  
-  Final *getRight3() { return Right3; }
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (Left) children.push_back(Left);
+        if (Right) children.push_back(Right);
+        if (Right2) children.push_back(Right2);
+        if (Right3) children.push_back(Right3);
+        return children;
+    }
 
-  AssignKind getValueKind(){ return AK;}
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Left) j["Left"] = Left->toJson();
-    if (Right) j["Right"] = Right ? Right->toJson() : nullptr;
-    if (Right2) j["Right2"] = Right2 ? Right2->toJson() : nullptr;
-    if (Right3) j["Right3"] = Right3 ? Right3->toJson() : nullptr;
-    j["AK"] = static_cast<int>(AK);
-    return j;
-  }
-
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["AK"] = static_cast<int>(AK);
+        if (Left) j["Left"] = Left->toJson();
+        if (Right) j["Right"] = Right ? Right->toJson() : nullptr;
+        if (Right2) j["Right2"] = Right2 ? Right2->toJson() : nullptr;
+        if (Right3) j["Right3"] = Right3 ? Right3->toJson() : nullptr;
+        return j;
+    }
 };
 
-// Comparison class represents a comparison expression in the AST
 class Comparison : public Logic
 {
   public:
-    enum Operator
-    {
-      Equal,          // ==
-      Not_equal,      // !=
-      Greater,        // >
-      Less,           // <
-      Greater_equal,  // >=
-      Less_equal,     // <=
-      None
-    };
-      
+    enum Operator { Equal, Not_equal, Greater, Less, Greater_equal, Less_equal, None };
+
   private:
-    Expr *Left;                                // Left-hand side expression
-    Expr *Right;                               // Right-hand side expression
-    Operator Op;                               // Kind of assignment
+    Expr *Left;
+    Expr *Right;
+    Operator Op;
 
   public:
-  Comparison(Expr *L, Expr *R, Operator Op) : Left(L), Right(R), Op(Op) , Logic("Comparison") {}
-  Comparison(Expr* single) : Left(single), Right(nullptr), Op(None)  , Logic("Comparison") {}
+    Comparison(Expr *L, Expr *R, Operator Op) : Left(L), Right(R), Op(Op), Logic("Comparison") {}
+    Comparison(Expr* single) : Left(single), Right(nullptr), Op(None), Logic("Comparison") {}
 
-  Expr *getLeft() { return Left; }
+    Expr *getLeft() { return Left; }
+    Expr *getRight() { return Right; }
+    Operator getOperator() { return Op; }
+    bool isSingle() const { return Op == None; }
 
-  Expr *getRight() { return Right; }
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (Left) children.push_back(Left);
+        if (Right) children.push_back(Right);
+        return children;
+    }
 
-  Operator getOperator() { return Op; }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
 
-  bool isSingle() const { return Op == None; }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    j["Operator"] = static_cast<int>(Op);
-    if (Left) j["Left"] = Left->toJson();
-    if (Right) j["Right"] = Right->toJson();
-    return j;
-  }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["Operator"] = static_cast<int>(Op);
+        if (Left) j["Left"] = Left->toJson();
+        if (Right) j["Right"] = Right->toJson();
+        return j;
+    }
 };
 
-// LogicalExpr class represents a logical expression in the AST
 class LogicalExpr : public Logic
 {
-  public:
-    enum Operator
-    {
-      And,          // &&
-      Or,           // ||
-      None
-    };
+public:
+    enum Operator { And, Or, None };
 
-  private:
-    Logic *Left;                                // Left-hand side expression
-    Logic *Right;                               // Right-hand side expression
-    Operator Op;                                     // Kind of assignment
+private:
+    Logic *Left;
+    Logic *Right;
+    Operator Op;
 
-  public:
-  LogicalExpr(Logic *L, Logic *R, Operator Op) : Left(L), Right(R), Op(Op) , Logic("Logical Expr") {}
-  LogicalExpr(Logic* single) : Left(single), Right(nullptr), Op(None) , Logic("Logical Expr") {}
+public:
+    LogicalExpr(Logic *L, Logic *R, Operator Op) : Left(L), Right(R), Op(Op), Logic("Logical Expr") {}
+    LogicalExpr(Logic* single) : Left(single), Right(nullptr), Op(None), Logic("Logical Expr") {}
 
-  Logic *getLeft() { return Left; }
+    Logic *getLeft() { return Left; }
+    Logic *getRight() { return Right; }
+    Operator getOperator() { return Op; }
+    bool isSingle() const { return Op == None; }
 
-  Logic *getRight() { return Right; }
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (Left) children.push_back(Left);
+        if (Right) children.push_back(Right);
+        return children;
+    }
 
-  Operator getOperator() { return Op; }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
 
-  bool isSingle() const { return Op == None; }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    j["Operator"] = static_cast<int>(Op);
-    if (Left) j["Left"] = Left->toJson();
-    if (Right) j["Right"] = Right->toJson();
-    return j;
-  }
-
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        j["Operator"] = static_cast<int>(Op);
+        if (Left) j["Left"] = Left->toJson();
+        if (Right) j["Right"] = Right->toJson();
+        return j;
+    }
 };
 
 class MathFunc : public Expr
 {
   public:
-  MathFunc() : Expr("Math Func") {}
-  MathFunc(const char* name) : Expr(name) {}  
+    MathFunc() : Expr("Math Func") {}
+    MathFunc(const char* name) : Expr(name) {}
 };
 
 class ToInt : public MathFunc
 {
   private:
-    Expr *Value ;                 
+    Expr *Value;
 
   public:
-  ToInt(Expr *V) : Value(V) , MathFunc("To Int") {}
+    ToInt(Expr *V) : Value(V), MathFunc("To Int") {}
 
-  Expr *getValue() { return Value; }
+    Expr *getValue() { return Value; }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Value) j["Value"] = Value->toJson();
-    return j;
-  }
-
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if(Value) j["Value"] = Value->toJson();
+        return j;
+    }
 };
 
 class ToFloat : public MathFunc
 {
-  Expr *Value;
+  private:
+    Expr *Value;
 
   public:
-  ToFloat(Expr *V) : Value(V) , MathFunc("To Float") {}
+    ToFloat(Expr *V) : Value(V), MathFunc("To Float") {}
 
-  Expr *getValue() { return Value; }
+    Expr *getValue() { return Value; }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Value) j["Value"] = Value->toJson();
-    return j;
-  }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if(Value) j["Value"] = Value->toJson();
+        return j;
+    }
 };
 
 class ToBool : public MathFunc
 {
-  Expr *Value;
+  private:
+    Expr *Value;
 
   public:
-  ToBool(Expr *V) : Value(V) , MathFunc("To Bool") {}
+    ToBool(Expr *V) : Value(V), MathFunc("To Bool") {}
 
-  Expr *getValue() { return Value; }
+    Expr *getValue() { return Value; }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Value) j["Value"] = Value->toJson();
-    return j;
-  }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if(Value) j["Value"] = Value->toJson();
+        return j;
+    }
 };
 
 class Abs : public MathFunc
 {
-  Expr *Value;
+  private:
+    Expr *Value;
 
   public:
-  Abs(Expr *V) : Value(V) , MathFunc("Abs") {}
+    Abs(Expr *V) : Value(V), MathFunc("Abs") {}
 
-  Expr *getValue() { return Value; }
+    Expr *getValue() { return Value; }
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Value) j["Value"] = Value->toJson();
-    return j;
-  }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if(Value) j["Value"] = Value->toJson();
+        return j;
+    }
 };
 
 class ArrayFunc : public Expr
 {
   public:
-  ArrayFunc() : Expr("Array Func") {}
-  ArrayFunc(const char* name) : Expr(name) {}  
+    ArrayFunc() : Expr("Array Func") {}
+    ArrayFunc(const char* name) : Expr(name) {}
 };
 
 class Length : public ArrayFunc
 {
-  Expr *Array;
-
+    Expr *Array;
   public:
-  Length(Expr *Arr) : Array(Arr) , ArrayFunc("Length") {}
+    Length(Expr *Arr) : Array(Arr), ArrayFunc("Length") {}
+    virtual std::vector<AST*> getChildren() const override {
+        return Array ? std::vector<AST*>{Array} : std::vector<AST*>{};
+    }
 
-  Expr *getArray() { return Array; }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Array) j["Array"] = Array->toJson();
-    return j;
-  }
-};
-
-class Max : public ArrayFunc
-{
-  Expr *Array;
-
-  public:
-  Max(Expr *Arr) : Array(Arr) , ArrayFunc("Max") {}
-
-  Expr *getArray() { return Array; }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
+    virtual void accept(ASTVisitor &V) override
+    {
+      V.visit(*this);
+    }
+    virtual nlohmann::json toJson() const override {
       nlohmann::json j;
       j["type"] = NodeTypeName;
       if (Array) j["Array"] = Array->toJson();
       return j;
-  }
+    }
+};
+
+class Max : public ArrayFunc
+{
+    Expr *Array;
+  public:
+    Max(Expr *Arr) : Array(Arr), ArrayFunc("Max") {}
+    virtual std::vector<AST*> getChildren() const override {
+        return Array ? std::vector<AST*>{Array} : std::vector<AST*>{};
+    }
+
+    virtual void accept(ASTVisitor &V) override
+    {
+      V.visit(*this);
+    }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if (Array) j["Array"] = Array->toJson();
+        return j;
+    }
 };
 
 class Index : public ArrayFunc
 {
-  Expr *Array;
-  Expr *Position;
-
+    Expr *Array;
+    Expr *Position;
   public:
-  Index(Expr *Arr, Expr *Pos) : Array(Arr), Position(Pos) , ArrayFunc("Index") {}
+    Index(Expr *Arr, Expr *Pos) : Array(Arr), Position(Pos), ArrayFunc("Index") {}
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (Array) children.push_back(Array);
+        if (Position) children.push_back(Position);
+        return children;
+    }
 
-  Expr *getArray() { return Array; }
-
-  Expr *getPosition() { return Position; }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Array) j["Array"] = Array->toJson();
-    if (Position) j["Position"] = Position->toJson();
-    return j;
-  }
+    virtual void accept(ASTVisitor &V) override
+    {
+      V.visit(*this);
+    }
+    virtual nlohmann::json toJson() const override {
+      nlohmann::json j;
+      j["type"] = NodeTypeName;
+      if (Array) j["Array"] = Array->toJson();
+      if (Position) j["Position"] = Position->toJson();
+      return j;
+    }
 };
 
 class Find : public ArrayFunc
 {
-  Expr *Array;
-  Logic *Condition;
-
+    Expr *Array;
+    Logic *Condition;
   public:
-  Find(Expr *Arr, Logic *Cond) : Array(Arr), Condition(Cond) , ArrayFunc("Find") {}
+    Find(Expr *Arr, Logic *Cond) : Array(Arr), Condition(Cond), ArrayFunc("Find") {}
+    virtual std::vector<AST*> getChildren() const override {
+        std::vector<AST*> children;
+        if (Array) children.push_back(Array);
+        if (Condition) children.push_back(Condition);
+        return children;
+    }
 
-  Expr *getArray() { return Array; }
+    virtual void accept(ASTVisitor &V) override
+    {
+      V.visit(*this);
+    }
 
-  Logic *getCondition() { return Condition; }
-
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Array) j["Array"] = Array->toJson();
-    if (Condition) j["Condition"] = Condition->toJson();
-    return j;
-  }
+    virtual nlohmann::json toJson() const override {
+      nlohmann::json j;
+      j["type"] = NodeTypeName;
+      if (Array) j["Array"] = Array->toJson();
+      if (Condition) j["Condition"] = Condition->toJson();
+      return j;
+    }
 };
 
 class RangeComprehension : public ArrayFunc
 {
-  Expr *GeneratorExpr;   // expr
-  Final *LoopVar;        // Ident
-  Expr *Array;           // arr
-  Logic *Condition;      // logicalExpr (nullable)
+  private:
+    Expr *GeneratorExpr;
+    Final *LoopVar;
+    Expr *Array;
+    Logic *Condition;
 
   public:
-  RangeComprehension(Expr *Gen, Final *Var, Expr *Arr, Logic *Cond = nullptr)
-      : GeneratorExpr(Gen), LoopVar(Var), Array(Arr), Condition(Cond) , ArrayFunc("Range Comprehension") {}
-  Expr *getGeneratorExpr() { return GeneratorExpr; }
-  Final *getLoopVar() { return LoopVar; }
-  Expr *getArray() { return Array; }
-  Logic *getCondition() { return Condition; }
+    RangeComprehension(Expr *Gen, Final *Var, Expr *Arr, Logic *Cond = nullptr)
+        : GeneratorExpr(Gen), LoopVar(Var), Array(Arr), Condition(Cond), ArrayFunc("Range Comprehension") {}
 
-  virtual void accept(ASTVisitor &V) override
-  {
-    V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (GeneratorExpr) j["GeneratorExpr"] = GeneratorExpr->toJson();
-    if (LoopVar) j["LoopVar"] = LoopVar->toJson();
-    if (Array) j["Array"] = Array->toJson();
-    if (Condition) j["Condition"] = Condition->toJson();
-    return j;
-  }
+    Expr *getGeneratorExpr() { return GeneratorExpr; }
+    Final *getLoopVar() { return LoopVar; }
+    Expr *getArray() { return Array; }
+    Logic *getCondition() { return Condition; }
+
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if(GeneratorExpr) j["GeneratorExpr"] = GeneratorExpr->toJson();
+        if(LoopVar) j["LoopVar"] = LoopVar->toJson();
+        if(Array) j["Array"] = Array->toJson();
+        if(Condition) j["Condition"] = Condition->toJson();
+        return j;
+    }
 };
 
 class ForStmt : public Program 
@@ -787,6 +721,15 @@ class ForStmt : public Program
     Logic* getCondition() { return Condition; }
     Assignment* getUpdate() { return Update; }
     STMs* getBody() { return Body; }
+
+    virtual std::vector<AST*> getChildren() const override {
+      std::vector<AST*> children;
+      if (Init) children.push_back(Init);
+      if (Condition) children.push_back(Condition);
+      if (Update) children.push_back(Update);
+      if (Body) children.push_back(Body);
+      return children;
+  }
 
     virtual void accept(ASTVisitor& V) override {
         V.visit(*this);
@@ -817,6 +760,9 @@ class ForeachStmt : public Program
     std::string getArray(){return array;}
     STMs *getBody(){return body;}
 
+    virtual std::vector<AST*> getChildren() const override {
+        return body ? std::vector<AST*>{body} : std::vector<AST*>{};
+    }
     virtual void accept(ASTVisitor &V) override {
       V.visit(*this);
     }
@@ -830,6 +776,7 @@ class ForeachStmt : public Program
   }
 };
 
+
 class ElseStmt : public Program
 {
   private:
@@ -839,117 +786,131 @@ class ElseStmt : public Program
     ElseStmt(STMs* body) : body(body) , Program("ElseStmt") {}
     STMs *getBody() { return body; }
 
-    virtual void accept(ASTVisitor &V) override {
-        V.visit(*this);
-    }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
     virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (body) j["Body"] = body->toJson();
-    return j;
-  }
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if (body) j["Body"] = body->toJson();
+        return j;
+    }
+    virtual std::vector<AST*> getGrandChildren() const {
+        std::vector<AST*> grandchildren;
+        if (body) {
+            for (auto child : body->getChildren()) {
+                auto gchilds = child->getChildren();
+                grandchildren.insert(grandchildren.end(), gchilds.begin(), gchilds.end());
+            }
+        }
+        return grandchildren;
+    }
 };
 
 class ElseIfStmt : public Program
 {
-  private:
+    private:
     Logic *condition;
     STMs* body;
-
   public:
-    ElseIfStmt(Logic *Cond,STMs *Assignments) : condition(Cond), body(Assignments) , Program("ElseIfStmt") {}
-
+    ElseIfStmt(Logic *Cond, STMs *Assignments) : condition(Cond), body(Assignments) , Program("ElseIfStmt") {}
     Logic *getCondition() { return condition; }
     STMs *getBody() { return body; }
 
-    virtual void accept(ASTVisitor &V) override {
-      V.visit(*this);
-    }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
     virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (condition) j["Condition"] = condition->toJson();
-    if (body) j["Body"] = body->toJson();
-    return j;
-  }
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if (condition) j["Condition"] = condition->toJson();
+        if (body) j["Body"] = body->toJson();
+        return j;
+    }
+
+    virtual std::vector<AST*> getGrandChildren() const {
+        std::vector<AST*> grandchildren;
+        if (body) {
+            for (auto child : body->getChildren()) {
+                auto gchilds = child->getChildren();
+                grandchildren.insert(grandchildren.end(), gchilds.begin(), gchilds.end());
+            }
+        }
+        return grandchildren;
+    }
 };
 
 class IfStmt : public Program
 {
   private:
-    Logic *condition;                  
-    STMs *IfBody;     
-    std::vector<ElseIfStmt*> elseIfs;          
-    STMs *ElseBlock;         
+    Logic *condition;
+    STMs *IfBody;
+    std::vector<ElseIfStmt*> elseIfs;
+    STMs *ElseBlock;
 
   public:
-  IfStmt(Logic* cond, STMs* thenBr) : condition(cond), IfBody(thenBr), ElseBlock(nullptr) , Program("IfStmt") {}
+    IfStmt(Logic* cond, STMs* thenBr) : condition(cond), IfBody(thenBr), ElseBlock(nullptr) , Program("IfStmt") {}
+    void addElseIf(ElseIfStmt* elseifStmt) { elseIfs.push_back(elseifStmt); }
+    void setElse(STMs* elseBr) { ElseBlock = elseBr; }
 
-  void addElseIf(ElseIfStmt* elseifStmt)
-  {
-    elseIfs.push_back(elseifStmt);
-  }
+    Logic *getCondition() { return condition; }
+    STMs *getIfBody() { return IfBody; }
+    std::vector<ElseIfStmt*> &getEleseIfs() { return elseIfs; }
+    STMs *getElse() { return ElseBlock; }
 
-  void setElse(STMs* elseBr) 
-  {
-    ElseBlock = elseBr;
-  }
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if (condition) j["Condition"] = condition->toJson();
+        if (IfBody) j["IfBody"] = IfBody->toJson();
 
-  Logic *getCondition() { return condition; }
-  STMs *getIfBody() { return IfBody; }
-  std::vector<ElseIfStmt*> &getEleseIfs() { return elseIfs; }
-  STMs *getElse() { return ElseBlock; }
+        nlohmann::json elseifArray = nlohmann::json::array();
+        for(auto e : elseIfs) elseifArray.push_back(e->toJson());
+        j["ElseIfs"] = elseifArray;
 
-  virtual void accept(ASTVisitor &V) override {
-      V.visit(*this);
-  }
-  virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (condition) j["Condition"] = condition->toJson();
-    if (IfBody) j["IfBody"] = IfBody->toJson();
-    
-    nlohmann::json elseifArray = nlohmann::json::array();
-    for(auto e : elseIfs) elseifArray.push_back(e->toJson());
-    j["ElseIfs"] = elseifArray;
+        if (ElseBlock) j["Else"] = ElseBlock->toJson();
+        return j;
+    }
 
-    if (ElseBlock) j["Else"] = ElseBlock->toJson();
-    return j;
-  }
+    virtual std::vector<AST*> getGrandChildren() const {
+        std::vector<AST*> grandchildren;
+        auto children = getChildren();
+        for (auto child : children) {
+            auto gchilds = child->getChildren();
+            grandchildren.insert(grandchildren.end(), gchilds.begin(), gchilds.end());
+        }
+        return grandchildren;
+    }
 };
 
 class PrintStmt : public Program
 {
   private:
-    Expr *Value;                      
+    Expr *Value;
 
   public:
     PrintStmt(Expr *V) : Value(V) , Program("PrintStmt") {}
-
     Expr *getValue() { return Value; }
 
-    virtual void accept(ASTVisitor &V) override
-    {
-      V.visit(*this);
+    virtual void accept(ASTVisitor &V) override { V.visit(*this); }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if (Value) j["Value"] = Value->toJson();
+        return j;
     }
 
-    virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    if (Value) j["Value"] = Value->toJson();
-    return j;
-  }
+    virtual std::vector<AST*> getGrandChildren() const {
+        std::vector<AST*> grandchildren;
+        if (Value) {
+            auto gchilds = Value->getChildren();
+            grandchildren.insert(grandchildren.end(), gchilds.begin(), gchilds.end());
+        }
+        return grandchildren;
+    }
 };
 
 class CaseStmt : public Program 
 {
   public:
-    enum class ValueType { 
-      Int,
-      Float, 
-      Bool, 
-      Identifier 
-    };
+    enum class ValueType { Int, Float, Bool, Identifier };
 
   private:
     ValueType type;
@@ -957,40 +918,42 @@ class CaseStmt : public Program
     int intValue;
     float floatValue;
     bool boolValue;
-    Program* body; 
+    AST* body; 
 
   public:
-    CaseStmt(int v, Program* b) : type(ValueType::Int), intValue(v), body(b) , Program("CaseStmt") {}
-    CaseStmt(float v, Program* b) : type(ValueType::Float), floatValue(v), body(b) , Program("CaseStmt") {}
-    CaseStmt(bool v, Program* b) : type(ValueType::Bool), boolValue(v), body(b) , Program("CaseStmt") {}
-    CaseStmt(const std::string& id, Program* b) : type(ValueType::Identifier), identifier(id), body(b) , Program("CaseStmt") {}
+    CaseStmt(int v, AST* b) : type(ValueType::Int), intValue(v), body(b) , Program("CaseStmt") {}
+    CaseStmt(float v, AST* b) : type(ValueType::Float), floatValue(v), body(b) , Program("CaseStmt") {}
+    CaseStmt(bool v, AST* b) : type(ValueType::Bool), boolValue(v), body(b) , Program("CaseStmt") {}
+    CaseStmt(const std::string& id, AST* b) : type(ValueType::Identifier), identifier(id), body(b) , Program("CaseStmt") {}
 
     ValueType getType() const { return type; }
-    int getInt() const { return intValue; }
-    float getFloat() const { return floatValue; }
-    bool getBool() const { return boolValue; }
-    std::string getIdentifier() const { return identifier; }
-    Program* getBody() const { return body; }
+    AST* getBody() const { return body; }
 
-    virtual void accept(ASTVisitor& V) override {
-        V.visit(*this);
-    }
-
+    virtual void accept(ASTVisitor& V) override { V.visit(*this); }
     virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-    j["ValueType"] = static_cast<int>(type);
-
-    switch(type) {
-        case ValueType::Int: j["Value"] = intValue; break;
-        case ValueType::Float: j["Value"] = floatValue; break;
-        case ValueType::Bool: j["Value"] = boolValue; break;
-        case ValueType::Identifier: j["Value"] = identifier; break;
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        switch(type) {
+            case ValueType::Int: j["Value"] = intValue; break;
+            case ValueType::Float: j["Value"] = floatValue; break;
+            case ValueType::Bool: j["Value"] = boolValue; break;
+            case ValueType::Identifier: j["Value"] = identifier; break;
+        }
+        if (body) j["Body"] = body->toJson();
+        return j;
     }
 
-    if (body) j["Body"] = body->toJson();
-    return j;
-  }
+    virtual std::vector<AST*> getGrandChildren() const {
+        std::vector<AST*> grandchildren;
+        if (body) {
+            auto gchilds = body->getChildren();
+            for (auto gc : gchilds) {
+                auto gg = gc->getChildren();
+                grandchildren.insert(grandchildren.end(), gg.begin(), gg.end());
+            }
+        }
+        return grandchildren;
+    }
 };
 
 class MatchStmt : public Program
@@ -1006,27 +969,32 @@ class MatchStmt : public Program
     Expr* getCondition() const { return condition; }
     const llvm::SmallVector<CaseStmt*, 8>& getCases() const { return cases; }
 
-    virtual void accept(ASTVisitor& V) override {
-        V.visit(*this);
+    virtual void accept(ASTVisitor& V) override { V.visit(*this); }
+    virtual nlohmann::json toJson() const override {
+        nlohmann::json j;
+        j["type"] = NodeTypeName;
+        if (condition) j["Condition"] = condition->toJson();
+        nlohmann::json casesArray = nlohmann::json::array();
+        for(auto c : cases) casesArray.push_back(c->toJson());
+        j["Cases"] = casesArray;
+        return j;
     }
 
-    virtual nlohmann::json toJson() const override {
-    nlohmann::json j;
-    j["type"] = NodeTypeName;
-
-    if (condition) j["Condition"] = condition->toJson();
-
-    nlohmann::json casesArray = nlohmann::json::array();
-    for(auto c : cases) casesArray.push_back(c->toJson());
-    j["Cases"] = casesArray;
-
-    return j;
-  }
-
-    ~MatchStmt() {
-      delete condition;
-      for(auto c : cases) delete c;
-  }
+    virtual std::vector<AST*> getGrandChildren() const {
+        std::vector<AST*> grandchildren;
+        if (condition) {
+            auto gchilds = condition->getChildren();
+            grandchildren.insert(grandchildren.end(), gchilds.begin(), gchilds.end());
+        }
+        for (auto c : cases) {
+            auto gchilds = c->getChildren();
+            for (auto gc : gchilds) {
+                auto gg = gc->getChildren();
+                grandchildren.insert(grandchildren.end(), gg.begin(), gg.end());
+            }
+        }
+        return grandchildren;
+    }
 };
 
 #endif
