@@ -8,5 +8,6 @@ class Sema {
 public:
   bool semantic(Program *Tree);
 };
+bool semantic(Program *Tree);
 
 #endif
