@@ -3,16 +3,15 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/raw_ostream.h"
 #include <string>
-#include <iostream>
 
 using llvm::StringRef;
 
 namespace nms
 {
 
-  /// ==========================
-  ///     نوع‌های داخلی سمنتیک
-  /// ==========================
+  /// ===========================
+  ///    Semantic Internal Types
+  /// ===========================
   enum ValueType
   {
     TY_INT,
@@ -22,8 +21,7 @@ namespace nms
     TY_UNKNOWN
   };
 
-  /// تبدیل Declaration::Type → ValueType
-  static ValueType convertType(Declaration::Type T)
+  static ValueType convertDeclType(Declaration::Type T)
   {
     switch (T)
     {
@@ -39,35 +37,57 @@ namespace nms
     return TY_UNKNOWN;
   }
 
-  /// نوع مقدار literal از داخل Final
-  static ValueType inferLiteralType(Final *F)
+  static ValueType literalType(Final *F)
   {
-    if (F->getKind() == Final::Boolean)
+    switch (F->getKind())
+    {
+    case Final::Boolean:
       return TY_BOOL;
-
-    if (F->getKind() == Final::NumberInt)
+    case Final::NumberInt:
       return TY_INT;
-
-    if (F->getKind() == Final::NumberFloat)
+    case Final::NumberFloat:
       return TY_FLOAT;
-
-    return TY_UNKNOWN;
+    default:
+      return TY_UNKNOWN;
+    }
   }
 
-  /// اطلاعات هر متغیر
+  /// ==============================
+  ///      Symbol Table Entry
+  /// ==============================
   struct VarInfo
   {
     ValueType type;
     bool isArray;
   };
 
-  /// ==========================
-  ///       کلاس چکر سمنتیک
-  /// ==========================
+  /// ==============================
+  ///    Context: Condition vs Block
+  /// ==============================
+  enum ContextKind
+  {
+    CTX_CONDITION,
+    CTX_BLOCK
+  };
+
+  /// auto restore context
+  struct ContextGuard
+  {
+    ContextKind &ctx;
+    ContextKind old;
+    ContextGuard(ContextKind &c, ContextKind newC) : ctx(c), old(c) { ctx = newC; }
+    ~ContextGuard() { ctx = old; }
+  };
+
+  /// =======================================
+  ///           Semantic Checker
+  /// =======================================
   class SemaChecker : public ASTVisitor
   {
     llvm::StringMap<VarInfo> SymTab;
     bool HasError = false;
+
+    ContextKind Ctx = CTX_BLOCK; // default: inside code blocks
 
     void error(const std::string &msg)
     {
@@ -84,56 +104,68 @@ namespace nms
   public:
     bool hasError() const { return HasError; }
 
-    /// ==========================
-    ///         ابزار اصلی
-    /// ==========================
+    /// ================
+    ///  Expr Type Infer
+    /// ================
     ValueType inferExpr(Expr *E)
     {
       if (!E)
         return TY_UNKNOWN;
 
-      /// Final
+      /// ----- Final -----
       if (auto *F = dynamic_cast<Final *>(E))
       {
         if (F->getKind() == Final::Ident)
         {
           StringRef name = F->getVal();
-          auto it = SymTab.find(name);
-          if (it == SymTab.end())
+          if (!SymTab.count(name))
           {
             error("Use of undeclared variable", name);
             return TY_UNKNOWN;
           }
-          return it->second.type;
+          return SymTab[name].type;
         }
-        return inferLiteralType(F);
+        return literalType(F);
       }
 
-      /// BinaryOp
+      /// ----- BinaryOp -----
       if (auto *B = dynamic_cast<BinaryOp *>(E))
       {
+
+        // در بلاک استفادهٔ مستقیم از + - * / % ممنوع
+        if (Ctx == CTX_BLOCK)
+        {
+          switch (B->getOperator())
+          {
+          case BinaryOp::Plus:
+          case BinaryOp::Minus:
+          case BinaryOp::Mul:
+          case BinaryOp::Div:
+          case BinaryOp::Mod:
+            error("Arithmetic operators (+,-,*,/,%) are not allowed inside blocks. Use ADD/SUB/MUL/DIV/MOD instead");
+            break;
+          default:
+            break;
+          }
+        }
+
         ValueType L = inferExpr(B->getLeft());
         ValueType R = inferExpr(B->getRight());
 
         /// division/mod by zero
-        if (B->getOperator() == BinaryOp::Div ||
-            B->getOperator() == BinaryOp::Mod)
+        if (B->getOperator() == BinaryOp::Div || B->getOperator() == BinaryOp::Mod)
         {
-
-          if (auto *RightFinal = dynamic_cast<Final *>(B->getRight()))
+          if (auto *Rf = dynamic_cast<Final *>(B->getRight()))
           {
-            if (RightFinal->getKind() == Final::NumberInt &&
-                RightFinal->getVal() == "0")
-            {
+            if (Rf->getKind() == Final::NumberInt && Rf->getVal() == "0")
               error("Division by zero");
-            }
-            if (RightFinal->getKind() == Final::NumberFloat &&
-                (RightFinal->getVal() == "0.0" || RightFinal->getVal() == "0"))
+            if (Rf->getKind() == Final::NumberFloat &&
+                (Rf->getVal() == "0" || Rf->getVal() == "0.0"))
               error("Division by zero");
           }
         }
 
-        /// AND / OR → فقط bool
+        /// boolean ops
         if (B->getOperator() == BinaryOp::And || B->getOperator() == BinaryOp::Or)
         {
           if (L != TY_BOOL || R != TY_BOOL)
@@ -141,13 +173,12 @@ namespace nms
           return TY_BOOL;
         }
 
-        /// عملیات عددی
         if (L == TY_FLOAT || R == TY_FLOAT)
           return TY_FLOAT;
         return TY_INT;
       }
 
-      /// Comparison → bool
+      /// Comparison
       if (auto *C = dynamic_cast<Comparison *>(E))
       {
         inferExpr(C->getLeft());
@@ -155,7 +186,7 @@ namespace nms
         return TY_BOOL;
       }
 
-      /// LogicalExpr → bool
+      /// LogicalExpr
       if (auto *L = dynamic_cast<LogicalExpr *>(E))
       {
         inferExpr(L->getLeft());
@@ -163,7 +194,7 @@ namespace nms
         return TY_BOOL;
       }
 
-      /// توابع ریاضی
+      /// to_int / to_float / to_bool
       if (auto *T = dynamic_cast<ToInt *>(E))
       {
         inferExpr(T->getValue());
@@ -179,15 +210,17 @@ namespace nms
         inferExpr(T->getValue());
         return TY_BOOL;
       }
+
+      /// abs
       if (auto *A = dynamic_cast<Abs *>(E))
       {
         ValueType t = inferExpr(A->getValue());
-        if (t != TY_FLOAT && t != TY_INT)
-          error("abs() only accepts numeric");
+        if (t != TY_INT && t != TY_FLOAT)
+          error("abs() requires numeric type");
         return t;
       }
 
-      /// طول آرایه → int
+      /// length(arr) → int
       if (auto *L = dynamic_cast<Length *>(E))
       {
         ValueType t = inferExpr(L->getArray());
@@ -205,7 +238,7 @@ namespace nms
         return TY_INT;
       }
 
-      /// index(arr,i)
+      /// index(arr,pos)
       if (auto *I = dynamic_cast<Index *>(E))
       {
         ValueType t = inferExpr(I->getArray());
@@ -215,25 +248,37 @@ namespace nms
         return TY_INT;
       }
 
+      /// find(arr, cond)
+      if (auto *F = dynamic_cast<Find *>(E))
+      {
+        if (inferExpr(F->getArray()) != TY_ARRAY)
+          error("find() requires array");
+        inferExpr(F->getCondition());
+        return TY_INT;
+      }
+
       return TY_UNKNOWN;
     }
 
-    /// ==========================
-    ///        Visit ها
-    /// ==========================
+    /// ================
+    ///    Visitors
+    /// ================
 
     void visit(Program &Node) override
     {
-      for (auto *child : Node.getdata())
-        if (child)
-          child->accept(*this);
+      for (auto *n : Node.getdata())
+        if (n)
+          n->accept(*this);
     }
 
-    void visit(STMs &N) override
+    void visit(STMs &Node) override
     {
-      for (auto *P : N.getStatements())
-        if (P)
-          P->accept(*this);
+      for (auto *s : Node.getStatements())
+      {
+        ContextGuard g(Ctx, CTX_BLOCK);
+        if (s)
+          s->accept(*this);
+      }
     }
 
     void visit(Declaration &Node) override
@@ -244,22 +289,20 @@ namespace nms
         error("Variable redeclared", name);
         return;
       }
-
-      ValueType T = convertType(Node.getVarType());
+      ValueType T = convertDeclType(Node.getVarType());
       SymTab[name] = {T, T == TY_ARRAY};
 
-      /// Initialization
+      /// initializer
       if (Node.getInitializer())
       {
         ValueType R = inferExpr(Node.getInitializer());
-
         if (T == TY_BOOL && R != TY_BOOL)
-          error("Cannot assign non-bool to bool", name);
+          error("Initializer type mismatch for bool", name);
         if (T == TY_INT && R == TY_FLOAT)
-          error("Cannot assign float to int", name);
+          error("Initializer float → int not allowed", name);
       }
 
-      /// Array initializer
+      /// array initializer
       if (!Node.getArrayInitializer().empty())
       {
         if (T != TY_ARRAY)
@@ -271,9 +314,8 @@ namespace nms
     {
       if (Node.getKind() == Final::Ident)
       {
-        StringRef name = Node.getVal();
-        if (!SymTab.count(name))
-          error("Use of undeclared variable", name);
+        if (!SymTab.count(Node.getVal()))
+          error("Use of undeclared variable", Node.getVal());
       }
 
       /// ++ / --
@@ -285,17 +327,14 @@ namespace nms
         Expr *inner = Node.getArg1();
         if (auto *F = dynamic_cast<Final *>(inner))
         {
-          if (F->getKind() == Final::Ident)
+          StringRef name = F->getVal();
+          if (!SymTab.count(name))
           {
-            auto it = SymTab.find(F->getVal());
-            if (it == SymTab.end())
-            {
-              error("++/-- used on undeclared variable", F->getVal());
-              return;
-            }
-            if (it->second.type != TY_INT)
-              error("++/-- only allowed on int");
+            error("++/-- on undeclared variable", name);
+            return;
           }
+          if (SymTab[name].type != TY_INT)
+            error("++/-- only valid on int", name);
         }
       }
     }
@@ -310,7 +349,7 @@ namespace nms
       Final *L = Node.getLeft();
       if (!L || L->getKind() != Final::Ident)
       {
-        error("Assignment LHS must be identifier");
+        error("Left side of assignment must be identifier");
         return;
       }
 
@@ -320,73 +359,77 @@ namespace nms
         error("Assignment to undeclared variable", name);
         return;
       }
+      ValueType LT = SymTab[name].type;
 
-      ValueType LType = SymTab[name].type;
-
-      /// سه حالت مختلف Assignment داریم
-
-      /// حالت: x = expr
+      /// case: x = right
       if (Node.getRight())
       {
-        ValueType R = inferExpr(Node.getRight());
-
-        if (LType == TY_BOOL && R != TY_BOOL)
+        ValueType RT = inferExpr(Node.getRight());
+        if (LT == TY_BOOL && RT != TY_BOOL)
           error("Assigning non-bool to bool", name);
-        if (LType == TY_INT && R == TY_FLOAT)
+        if (LT == TY_INT && RT == TY_FLOAT)
           error("Assigning float to int", name);
         return;
       }
 
-      /// حالت binary سه‌ورودی مثل ADD x y z
-      if (Node.getRight2() && Node.getRight3())
-      {
+      /// multi-operand forms (ADD, SUB, etc.)
+      if (Node.getRight2())
         inferExpr(Node.getRight2());
+      if (Node.getRight3())
         inferExpr(Node.getRight3());
-        return;
-      }
-
-      /// حالت: INC x / DEC x / PLE / MIE
-      if (Node.getRight2() && !Node.getRight3())
-      {
-        inferExpr(Node.getRight2());
-        return;
-      }
-
-      /// حالت INC / DEC بدون Operand
-      return;
     }
 
-    void visit(Comparison &Node) override
-    {
-      inferExpr(&Node);
-    }
-
-    void visit(LogicalExpr &Node) override
-    {
-      inferExpr(&Node);
-    }
+    void visit(Comparison &Node) override { inferExpr(&Node); }
+    void visit(LogicalExpr &Node) override { inferExpr(&Node); }
 
     void visit(IfStmt &Node) override
     {
-      inferExpr(Node.getCondition());
-      if (Node.getIfBody())
-        Node.getIfBody()->accept(*this);
+      {
+        ContextGuard g(Ctx, CTX_CONDITION);
+        inferExpr(Node.getCondition());
+      }
+      {
+        ContextGuard g(Ctx, CTX_BLOCK);
+        if (Node.getIfBody())
+          Node.getIfBody()->accept(*this);
+      }
+
       for (auto *E : Node.getEleseIfs())
-        if (E)
-          E->accept(*this);
+      {
+        {
+          ContextGuard g(Ctx, CTX_CONDITION);
+          inferExpr(E->getCondition());
+        }
+        {
+          ContextGuard g(Ctx, CTX_BLOCK);
+          if (E->getBody())
+            E->getBody()->accept(*this);
+        }
+      }
+
       if (Node.getElse())
+      {
+        ContextGuard g(Ctx, CTX_BLOCK);
         Node.getElse()->accept(*this);
+      }
     }
 
     void visit(ElseIfStmt &Node) override
     {
-      inferExpr(Node.getCondition());
-      if (Node.getBody())
-        Node.getBody()->accept(*this);
+      {
+        ContextGuard g(Ctx, CTX_CONDITION);
+        inferExpr(Node.getCondition());
+      }
+      {
+        ContextGuard g(Ctx, CTX_BLOCK);
+        if (Node.getBody())
+          Node.getBody()->accept(*this);
+      }
     }
 
     void visit(ElseStmt &Node) override
     {
+      ContextGuard g(Ctx, CTX_BLOCK);
       if (Node.getBody())
         Node.getBody()->accept(*this);
     }
@@ -394,33 +437,45 @@ namespace nms
     void visit(ForStmt &Node) override
     {
       if (Node.getInit())
+      {
+        ContextGuard g(Ctx, CTX_BLOCK);
         Node.getInit()->accept(*this);
-      inferExpr(Node.getCondition());
-      if (Node.getUpdate())
-        Node.getUpdate()->accept(*this);
-      if (Node.getBody())
-        Node.getBody()->accept(*this);
+      }
+
+      {
+        ContextGuard g(Ctx, CTX_CONDITION);
+        inferExpr(Node.getCondition());
+      }
+
+      {
+        ContextGuard g(Ctx, CTX_BLOCK);
+        if (Node.getUpdate())
+          Node.getUpdate()->accept(*this);
+        if (Node.getBody())
+          Node.getBody()->accept(*this);
+      }
     }
 
     void visit(ForeachStmt &Node) override
     {
       StringRef arr = Node.getArray();
       if (!SymTab.count(arr))
-        error("Foreach on undeclared array", arr);
+        error("Foreach on undeclared variable", arr);
       else if (SymTab[arr].type != TY_ARRAY)
-        error("Foreach requires array", arr);
+        error("Foreach target must be array", arr);
 
+      ContextGuard g(Ctx, CTX_BLOCK);
       if (Node.getBody())
         Node.getBody()->accept(*this);
     }
 
     void visit(ArrayIteration &Node) override
     {
-      StringRef name = Node.getArrayName();
-      if (!SymTab.count(name))
-        error("Array iteration on undeclared array", name);
-      else if (!SymTab[name].isArray)
-        error("Variable is not array", name);
+      StringRef arr = Node.getArrayName();
+      if (!SymTab.count(arr))
+        error("Array access on undeclared variable", arr);
+      else if (!SymTab[arr].isArray)
+        error("Variable is not an array", arr);
 
       inferExpr(Node.getIndexExpr());
     }
@@ -438,26 +493,14 @@ namespace nms
         inferExpr(Node.getCondition());
     }
 
-    void visit(Max &Node) override
-    {
-      inferExpr(&Node);
-    }
-
-    void visit(Index &Node) override
-    {
-      inferExpr(&Node);
-    }
-
+    void visit(Max &Node) override { inferExpr(&Node); }
+    void visit(Index &Node) override { inferExpr(&Node); }
     void visit(Find &Node) override
     {
       inferExpr(Node.getArray());
       inferExpr(Node.getCondition());
     }
-
-    void visit(Length &Node) override
-    {
-      inferExpr(&Node);
-    }
+    void visit(Length &Node) override { inferExpr(&Node); }
 
     void visit(MatchStmt &Node) override
     {
@@ -476,11 +519,13 @@ namespace nms
 
 } // namespace nms
 
-/// ==========================
-///       تابع اصلی سمنتیک
-/// ==========================
+/// ===============================
+///       MAIN SEMA FUNCTION
+/// ===============================
 bool Sema::semantic(Program *Tree)
 {
+  if (!Tree)
+    return false;
   nms::SemaChecker checker;
   Tree->accept(checker);
   return !checker.hasError();
