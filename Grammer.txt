@@ -12,9 +12,8 @@ relop -> "<=" | "<" | ">" | ">=" | "==" | "!="
 
 expr -> term ((+| - ) term)*
 term -> factor ((* | / | %) factor)*
-factor -> unaryOp | final (^ final)* 
-unaryOp -> ("++" | "--") IdentifierC | IdentifierC  ("++" | "--")
-final -> ( expr ) | IdentifierC | number | Boolean | MathFunc | ArrayFunc
+factor -> final | final (^ final)*
+final -> ( expr ) | (++ | -- | ε)IdentifierC | IdentifierC (++ | -- | ε) | number | Boolean | MathFunc | ArrayFunc
 
 logicalExpr : comparison (("&&" | "||") comparison)*
 comparison : expr relop expr | expr
