@@ -1,6 +1,6 @@
 // #include "CodeGen.h"
 #include "Parser.h"
-// #include "Sema.h"
+7y68 #include "Sema.h"
 #include "Lexer.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/InitLLVM.h"
