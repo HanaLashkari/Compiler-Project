@@ -1,9 +1,13 @@
 #include "Parser.h"
+#include "AST.h"
 #include <chrono>
 #include <iostream>
 #include <string>
 #include <sstream>
 #include <fstream>
+#include <nlohmann/json.hpp>
+#include <vector>
+
 
 inline thread_local int TRACE_DEPTH = 0;
 inline void printIndent() {
@@ -50,19 +54,30 @@ bool haveElse;
 Program *Parser::parse()
 {
     TRACE_FUNC_TOKEN(); 
-        Program *Res = parseProgram();
-        if (Res) {
-            nlohmann::json j = Res->toJson();
-            std::ofstream out("/home/hana/Compiler-Project/ast.json");
-            if (!out) {
-                llvm::errs() << "Cannot open file for writing AST JSON\n";
-            } else {
-                out << j.dump(4);
-                out.close();
-            }
+    Program *Res = parseProgram();
+    if (Res) {
+        // JSON
+        nlohmann::json j = Res->toJson();
+        std::ofstream outJson("/home/hana/Compiler-Project/ast.json");
+        if (!outJson) {
+            std::cerr << "Cannot open file for writing AST JSON\n";
+        } else {
+            outJson << j.dump(4);
+            outJson.close();
         }
-        return Res;
-    
+
+        // DOT
+        std::ofstream outDot("/home/hana/Compiler-Project/ast.dot");
+        if (!outDot) {
+            std::cerr << "Cannot open file for writing AST DOT\n";
+        } else {
+            outDot << "digraph AST {\n";
+            Res->toDot(outDot);
+            outDot << "}\n";
+            outDot.close();
+        }
+    }
+    return Res;
 }
 
 Program *Parser::parseProgram()

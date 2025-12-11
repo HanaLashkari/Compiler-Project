@@ -486,7 +486,6 @@
                         "type": "PrintStmt"
                     },
                     "Value": true,
-                    "ValueType": 2,
                     "type": "CaseStmt"
                 },
                 {
@@ -500,7 +499,6 @@
                         "type": "Assignment"
                     },
                     "Value": true,
-                    "ValueType": 2,
                     "type": "CaseStmt"
                 }
             ],
