@@ -16,7 +16,7 @@ namespace charinfo
 
     LLVM_READNONE inline bool isLetter(char c)
     {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
     }
 
     LLVM_READNONE inline bool isSpecialSign(char c)
