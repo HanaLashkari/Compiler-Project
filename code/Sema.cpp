@@ -1,532 +1,192 @@
 #include "Sema.h"
-#include "AST.h"
-#include "llvm/ADT/StringMap.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/raw_ostream.h"
-#include <string>
 
-using llvm::StringRef;
 
-namespace nms
-{
+namespace nms{
+class InputCheck : public ASTVisitor {
+  llvm::StringSet<> Scope; // StringSet to store declared variables
+  bool HasError; // Flag to indicate if an error occurred
 
-  /// ===========================
-  ///    Semantic Internal Types
-  /// ===========================
-  enum ValueType
-  {
-    TY_INT,
-    TY_FLOAT,
-    TY_BOOL,
-    TY_ARRAY,
-    TY_UNKNOWN
-  };
+  enum ErrorType { Twice, Not }; // Enum to represent error types: Twice - variable declared twice, Not - variable not declared
 
-  static ValueType convertDeclType(Declaration::Type T)
-  {
-    switch (T)
-    {
-    case Declaration::Type::Int:
-      return TY_INT;
-    case Declaration::Type::Float:
-      return TY_FLOAT;
-    case Declaration::Type::Bool:
-      return TY_BOOL;
-    case Declaration::Type::Array:
-      return TY_ARRAY;
-    }
-    return TY_UNKNOWN;
+  void error(ErrorType ET, llvm::StringRef V) {
+    // Function to report errors
+    llvm::errs() << "Variable " << V << " is "
+                 << (ET == Twice ? "already" : "not")
+                 << " declared\n";
+    HasError = true; // Set error flag to true
   }
 
-  static ValueType literalType(Final *F)
-  {
-    switch (F->getKind())
+public:
+  InputCheck() : HasError(false) {} // Constructor
+
+  bool hasError() { return HasError; } // Function to check if an error occurred
+
+  // Visit function for Program nodes
+  virtual void visit(Program &Node) override { 
+
+    for (llvm::SmallVector<AST *>::const_iterator I = Node.begin(), E = Node.end(); I != E; ++I)
     {
-    case Final::Boolean:
-      return TY_BOOL;
-    case Final::NumberInt:
-      return TY_INT;
-    case Final::NumberFloat:
-      return TY_FLOAT;
-    default:
-      return TY_UNKNOWN;
+      (*I)->accept(*this); // Visit each child node
     }
+  };
+
+  virtual void visit(AST &Node) override {
+    Node.accept(*this);
   }
 
-  /// ==============================
-  ///      Symbol Table Entry
-  /// ==============================
-  struct VarInfo
-  {
-    ValueType type;
-    bool isArray;
+  // Visit function for Final nodes
+  virtual void visit(Final &Node) override {
+    if (Node.getKind() == Final::Ident) {
+      // Check if identifier is in the scope
+      if (Scope.find(Node.getVal()) == Scope.end())
+        error(Not, Node.getVal());
+    }
   };
 
-  /// ==============================
-  ///    Context: Condition vs Block
-  /// ==============================
-  enum ContextKind
-  {
-    CTX_CONDITION,
-    CTX_BLOCK
-  };
-
-  /// auto restore context
-  struct ContextGuard
-  {
-    ContextKind &ctx;
-    ContextKind old;
-    ContextGuard(ContextKind &c, ContextKind newC) : ctx(c), old(c) { ctx = newC; }
-    ~ContextGuard() { ctx = old; }
-  };
-
-  /// =======================================
-  ///           Semantic Checker
-  /// =======================================
-  class SemaChecker : public ASTVisitor
-  {
-    llvm::StringMap<VarInfo> SymTab;
-    bool HasError = false;
-
-    ContextKind Ctx = CTX_BLOCK; // default: inside code blocks
-
-    void error(const std::string &msg)
-    {
-      llvm::errs() << "Semantic Error: " << msg << "\n";
+  // Visit function for BinaryOp nodes
+  virtual void visit(BinaryOp &Node) override {
+    Expr* right = Node.getRight();
+    if (Node.getLeft())
+      Node.getLeft()->accept(*this);
+    else
       HasError = true;
-    }
 
-    void error(const std::string &msg, StringRef name)
-    {
-      llvm::errs() << "Semantic Error: " << msg << ": " << name << "\n";
+    if (right)
+      right->accept(*this);
+    else
       HasError = true;
-    }
 
-  public:
-    bool hasError() const { return HasError; }
+    if (Node.getOperator() == BinaryOp::Operator::Div || Node.getOperator() == BinaryOp::Operator::Mod ) {
+      Final* f = (Final*)right;
 
-    /// ================
-    ///  Expr Type Infer
-    /// ================
-    ValueType inferExpr(Expr *E)
-    {
-      if (!E)
-        return TY_UNKNOWN;
+      if (f->getKind() == Final::ValueKind::Number) {
+        llvm::StringRef intval = f->getVal();
 
-      /// ----- Final -----
-      if (auto *F = dynamic_cast<Final *>(E))
-      {
-        if (F->getKind() == Final::Ident)
-        {
-          StringRef name = F->getVal();
-          if (!SymTab.count(name))
-          {
-            error("Use of undeclared variable", name);
-            return TY_UNKNOWN;
-          }
-          return SymTab[name].type;
-        }
-        return literalType(F);
-      }
-
-      /// ----- BinaryOp -----
-      if (auto *B = dynamic_cast<BinaryOp *>(E))
-      {
-
-        // در بلاک استفادهٔ مستقیم از + - * / % ممنوع
-        if (Ctx == CTX_BLOCK)
-        {
-          switch (B->getOperator())
-          {
-          case BinaryOp::Plus:
-          case BinaryOp::Minus:
-          case BinaryOp::Mul:
-          case BinaryOp::Div:
-          case BinaryOp::Mod:
-            error("Arithmetic operators (+,-,*,/,%) are not allowed inside blocks. Use ADD/SUB/MUL/DIV/MOD instead");
-            break;
-          default:
-            break;
-          }
-        }
-
-        ValueType L = inferExpr(B->getLeft());
-        ValueType R = inferExpr(B->getRight());
-
-        /// division/mod by zero
-        if (B->getOperator() == BinaryOp::Div || B->getOperator() == BinaryOp::Mod)
-        {
-          if (auto *Rf = dynamic_cast<Final *>(B->getRight()))
-          {
-            if (Rf->getKind() == Final::NumberInt && Rf->getVal() == "0")
-              error("Division by zero");
-            if (Rf->getKind() == Final::NumberFloat &&
-                (Rf->getVal() == "0" || Rf->getVal() == "0.0"))
-              error("Division by zero");
-          }
-        }
-
-        /// boolean ops
-        if (B->getOperator() == BinaryOp::And || B->getOperator() == BinaryOp::Or)
-        {
-          if (L != TY_BOOL || R != TY_BOOL)
-            error("Logical AND/OR only allowed for bool");
-          return TY_BOOL;
-        }
-
-        if (L == TY_FLOAT || R == TY_FLOAT)
-          return TY_FLOAT;
-        return TY_INT;
-      }
-
-      /// Comparison
-      if (auto *C = dynamic_cast<Comparison *>(E))
-      {
-        inferExpr(C->getLeft());
-        inferExpr(C->getRight());
-        return TY_BOOL;
-      }
-
-      /// LogicalExpr
-      if (auto *L = dynamic_cast<LogicalExpr *>(E))
-      {
-        inferExpr(L->getLeft());
-        inferExpr(L->getRight());
-        return TY_BOOL;
-      }
-
-      /// to_int / to_float / to_bool
-      if (auto *T = dynamic_cast<ToInt *>(E))
-      {
-        inferExpr(T->getValue());
-        return TY_INT;
-      }
-      if (auto *T = dynamic_cast<ToFloat *>(E))
-      {
-        inferExpr(T->getValue());
-        return TY_FLOAT;
-      }
-      if (auto *T = dynamic_cast<ToBool *>(E))
-      {
-        inferExpr(T->getValue());
-        return TY_BOOL;
-      }
-
-      /// abs
-      if (auto *A = dynamic_cast<Abs *>(E))
-      {
-        ValueType t = inferExpr(A->getValue());
-        if (t != TY_INT && t != TY_FLOAT)
-          error("abs() requires numeric type");
-        return t;
-      }
-
-      /// length(arr) → int
-      if (auto *L = dynamic_cast<Length *>(E))
-      {
-        ValueType t = inferExpr(L->getArray());
-        if (t != TY_ARRAY)
-          error("length() requires array");
-        return TY_INT;
-      }
-
-      /// max(arr)
-      if (auto *M = dynamic_cast<Max *>(E))
-      {
-        ValueType t = inferExpr(M->getArray());
-        if (t != TY_ARRAY)
-          error("max() requires array");
-        return TY_INT;
-      }
-
-      /// index(arr,pos)
-      if (auto *I = dynamic_cast<Index *>(E))
-      {
-        ValueType t = inferExpr(I->getArray());
-        inferExpr(I->getPosition());
-        if (t != TY_ARRAY)
-          error("index() requires array");
-        return TY_INT;
-      }
-
-      /// find(arr, cond)
-      if (auto *F = dynamic_cast<Find *>(E))
-      {
-        if (inferExpr(F->getArray()) != TY_ARRAY)
-          error("find() requires array");
-        inferExpr(F->getCondition());
-        return TY_INT;
-      }
-
-      return TY_UNKNOWN;
-    }
-
-    /// ================
-    ///    Visitors
-    /// ================
-
-    void visit(Program &Node) override
-    {
-      for (auto *n : Node.getdata())
-        if (n)
-          n->accept(*this);
-    }
-
-    void visit(STMs &Node) override
-    {
-      for (auto *s : Node.getStatements())
-      {
-        ContextGuard g(Ctx, CTX_BLOCK);
-        if (s)
-          s->accept(*this);
-      }
-    }
-
-    void visit(Declaration &Node) override
-    {
-      StringRef name = Node.getName();
-      if (SymTab.count(name))
-      {
-        error("Variable redeclared", name);
-        return;
-      }
-      ValueType T = convertDeclType(Node.getVarType());
-      SymTab[name] = {T, T == TY_ARRAY};
-
-      /// initializer
-      if (Node.getInitializer())
-      {
-        ValueType R = inferExpr(Node.getInitializer());
-        if (T == TY_BOOL && R != TY_BOOL)
-          error("Initializer type mismatch for bool", name);
-        if (T == TY_INT && R == TY_FLOAT)
-          error("Initializer float → int not allowed", name);
-      }
-
-      /// array initializer
-      if (!Node.getArrayInitializer().empty())
-      {
-        if (T != TY_ARRAY)
-          error("Non-array variable initialized with array", name);
-      }
-    }
-
-    void visit(Final &Node) override
-    {
-      if (Node.getKind() == Final::Ident)
-      {
-        if (!SymTab.count(Node.getVal()))
-          error("Use of undeclared variable", Node.getVal());
-      }
-
-      /// ++ / --
-      if (Node.getKind() == Final::PostfixPlusPlus ||
-          Node.getKind() == Final::PostfixMinusMinus ||
-          Node.getKind() == Final::PrefixPlusPlus ||
-          Node.getKind() == Final::PrefixMinusMinus)
-      {
-        Expr *inner = Node.getArg1();
-        if (auto *F = dynamic_cast<Final *>(inner))
-        {
-          StringRef name = F->getVal();
-          if (!SymTab.count(name))
-          {
-            error("++/-- on undeclared variable", name);
-            return;
-          }
-          if (SymTab[name].type != TY_INT)
-            error("++/-- only valid on int", name);
+        if (intval == "0") {
+          llvm::errs() << "Division by zero is not allowed." << "\n";
+          HasError = true;
         }
       }
     }
 
-    void visit(BinaryOp &Node) override
-    {
-      inferExpr(&Node);
-    }
+    if (Node.getOperator() == BinaryOp::Operator::Exp ) {
+      Final* f = (Final*)right;
 
-    void visit(Assignment &Node) override
-    {
-      Final *L = Node.getLeft();
-      if (!L || L->getKind() != Final::Ident)
-      {
-        error("Left side of assignment must be identifier");
-        return;
+      if (f->getKind() == Final::ValueKind::Ident) {
+        llvm::errs() << "The exponent only allowed to be a constant.\n";
+        HasError = true;
       }
-
-      StringRef name = L->getVal();
-      if (!SymTab.count(name))
-      {
-        error("Assignment to undeclared variable", name);
-        return;
-      }
-      ValueType LT = SymTab[name].type;
-
-      /// case: x = right
-      if (Node.getRight())
-      {
-        ValueType RT = inferExpr(Node.getRight());
-        if (LT == TY_BOOL && RT != TY_BOOL)
-          error("Assigning non-bool to bool", name);
-        if (LT == TY_INT && RT == TY_FLOAT)
-          error("Assigning float to int", name);
-        return;
-      }
-
-      /// multi-operand forms (ADD, SUB, etc.)
-      if (Node.getRight2())
-        inferExpr(Node.getRight2());
-      if (Node.getRight3())
-        inferExpr(Node.getRight3());
-    }
-
-    void visit(Comparison &Node) override { inferExpr(&Node); }
-    void visit(LogicalExpr &Node) override { inferExpr(&Node); }
-
-    void visit(IfStmt &Node) override
-    {
-      {
-        ContextGuard g(Ctx, CTX_CONDITION);
-        inferExpr(Node.getCondition());
-      }
-      {
-        ContextGuard g(Ctx, CTX_BLOCK);
-        if (Node.getIfBody())
-          Node.getIfBody()->accept(*this);
-      }
-
-      for (auto *E : Node.getEleseIfs())
-      {
-        {
-          ContextGuard g(Ctx, CTX_CONDITION);
-          inferExpr(E->getCondition());
-        }
-        {
-          ContextGuard g(Ctx, CTX_BLOCK);
-          if (E->getBody())
-            E->getBody()->accept(*this);
-        }
-      }
-
-      if (Node.getElse())
-      {
-        ContextGuard g(Ctx, CTX_BLOCK);
-        Node.getElse()->accept(*this);
-      }
-    }
-
-    void visit(ElseIfStmt &Node) override
-    {
-      {
-        ContextGuard g(Ctx, CTX_CONDITION);
-        inferExpr(Node.getCondition());
-      }
-      {
-        ContextGuard g(Ctx, CTX_BLOCK);
-        if (Node.getBody())
-          Node.getBody()->accept(*this);
-      }
-    }
-
-    void visit(ElseStmt &Node) override
-    {
-      ContextGuard g(Ctx, CTX_BLOCK);
-      if (Node.getBody())
-        Node.getBody()->accept(*this);
-    }
-
-    void visit(ForStmt &Node) override
-    {
-      if (Node.getInit())
-      {
-        ContextGuard g(Ctx, CTX_BLOCK);
-        Node.getInit()->accept(*this);
-      }
-
-      {
-        ContextGuard g(Ctx, CTX_CONDITION);
-        inferExpr(Node.getCondition());
-      }
-
-      {
-        ContextGuard g(Ctx, CTX_BLOCK);
-        if (Node.getUpdate())
-          Node.getUpdate()->accept(*this);
-        if (Node.getBody())
-          Node.getBody()->accept(*this);
-      }
-    }
-
-    void visit(ForeachStmt &Node) override
-    {
-      StringRef arr = Node.getArray();
-      if (!SymTab.count(arr))
-        error("Foreach on undeclared variable", arr);
-      else if (SymTab[arr].type != TY_ARRAY)
-        error("Foreach target must be array", arr);
-
-      ContextGuard g(Ctx, CTX_BLOCK);
-      if (Node.getBody())
-        Node.getBody()->accept(*this);
-    }
-
-    void visit(ArrayIteration &Node) override
-    {
-      StringRef arr = Node.getArrayName();
-      if (!SymTab.count(arr))
-        error("Array access on undeclared variable", arr);
-      else if (!SymTab[arr].isArray)
-        error("Variable is not an array", arr);
-
-      inferExpr(Node.getIndexExpr());
-    }
-
-    void visit(PrintStmt &Node) override
-    {
-      inferExpr(Node.getValue());
-    }
-
-    void visit(RangeComprehension &Node) override
-    {
-      inferExpr(Node.getGeneratorExpr());
-      inferExpr(Node.getArray());
-      if (Node.getCondition())
-        inferExpr(Node.getCondition());
-    }
-
-    void visit(Max &Node) override { inferExpr(&Node); }
-    void visit(Index &Node) override { inferExpr(&Node); }
-    void visit(Find &Node) override
-    {
-      inferExpr(Node.getArray());
-      inferExpr(Node.getCondition());
-    }
-    void visit(Length &Node) override { inferExpr(&Node); }
-
-    void visit(MatchStmt &Node) override
-    {
-      inferExpr(Node.getCondition());
-      for (auto *C : Node.getCases())
-        if (C)
-          C->accept(*this);
-    }
-
-    void visit(CaseStmt &Node) override
-    {
-      if (Node.getBody())
-        Node.getBody()->accept(*this);
     }
   };
 
-} // namespace nms
+  // Visit function for Assignment nodes
+  virtual void visit(Assignment &Node) override {
+    Final *dest = Node.getLeft();
 
-/// ===============================
-///       MAIN SEMA FUNCTION
-/// ===============================
-bool Sema::semantic(Program *Tree)
-{
+    dest->accept(*this);
+
+    if (dest->getKind() == Final::Number) {
+        llvm::errs() << "Assignment destination must be an identifier.";
+        HasError = true;
+    }
+
+    Expr *Right = Node.getRight();
+    if (Right)
+      Right->accept(*this);
+    else{
+      HasError=true;
+    }
+
+    if (Node.getAssignKind() == Assignment::AssignKind::Slash_assign || Node.getAssignKind() == Assignment::AssignKind::Mod_assign) {
+
+      Final* f = (Final*)(Right);
+      if (f)
+      {
+        if (f->getKind() == Final::ValueKind::Number) {
+        llvm::StringRef intval = f->getVal();
+
+        if (intval == "0") {
+          llvm::errs() << "Division by zero is not allowed." << "\n";
+          HasError = true;
+        }
+        }
+      }
+      
+    }
+  };
+
+  virtual void visit(Declaration &Node) override {
+    for (llvm::SmallVector<llvm::StringRef, 8>::const_iterator I = Node.varBegin(), E = Node.varEnd(); I != E;
+         ++I) {
+      if (!Scope.insert(*I).second)
+        error(Twice, *I); // If the insertion fails (element already exists in Scope), report a "Twice" error
+    }
+    for (llvm::SmallVector<Expr *, 8>::const_iterator I = Node.valBegin(), E = Node.valEnd(); I != E; ++I){
+      (*I)->accept(*this); // If the Declaration node has an expression, recursively visit the expression node
+    }
+  };
+
+  virtual void visit(Comparison &Node) override {
+    if(Node.getLeft()){
+      Node.getLeft()->accept(*this);
+    }
+    if(Node.getRight()){
+      Node.getRight()->accept(*this);
+    }
+  };
+
+  virtual void visit(LogicalExpr &Node) override {
+    if(Node.getLeft()){
+      Node.getLeft()->accept(*this);
+    }
+    if(Node.getRight()){
+      Node.getRight()->accept(*this);
+    }
+  };
+
+  virtual void visit(IfStmt &Node) override {
+    Logic *l = Node.getCond();
+    (*l).accept(*this);
+
+    for (llvm::SmallVector<Assignment *, 8>::const_iterator I = Node.begin(), E = Node.end(); I != E; ++I) {
+      (*I)->accept(*this);
+    }
+    for (llvm::SmallVector<Assignment *, 8>::const_iterator I = Node.beginElse(), E = Node.endElse(); I != E; ++I){
+      (*I)->accept(*this);
+    }
+    for (llvm::SmallVector<elifStmt *, 8>::const_iterator I = Node.beginElif(), E = Node.endElif(); I != E; ++I){
+      (*I)->accept(*this);
+    }
+  };
+
+  virtual void visit(elifStmt &Node) override {
+    Logic* l = Node.getCond();
+    (*l).accept(*this);
+
+    for (llvm::SmallVector<Assignment *, 8>::const_iterator I = Node.begin(), E = Node.end(); I != E; ++I) {
+      (*I)->accept(*this);
+    }
+  };
+
+  virtual void visit(IterStmt &Node) override {
+    Logic* l = Node.getCond();
+    (*l).accept(*this);
+
+    for (llvm::SmallVector<Assignment *, 8>::const_iterator I = Node.begin(), E = Node.end(); I != E; ++I) {
+      (*I)->accept(*this);
+    }
+  };
+
+};
+}
+
+bool Sema::semantic(Program *Tree) {
   if (!Tree)
-    return false;
-  nms::SemaChecker checker;
-  Tree->accept(checker);
-  return !checker.hasError();
+    return false; // If the input AST is not valid, return false indicating no errors
+  nms::InputCheck *Check = new nms::InputCheck();;// Create an instance of the InputCheck class for semantic analysis
+  Tree->accept(*Check); // Initiate the semantic analysis by traversing the AST using the accept function
+
+  return Check->hasError(); // Return the result of Check.hasError() indicating if any errors were detected during the analysis
 }

@@ -1,7 +1,6 @@
-// #include "CodeGen.h"
+#include "CodeGen.h"
 #include "Parser.h"
-7y68 #include "Sema.h"
-#include "Lexer.h"
+#include "Sema.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/raw_ostream.h"
@@ -15,20 +14,6 @@ static llvm::cl::opt<std::string>
 // The main function of the program.
 int main(int argc, const char **argv)
 {
-    //lexer debug
-    // Token Tok;           
-    // while (true)
-    // {
-    //     Lex.next(Tok);
-
-    //     llvm::outs() << "TokenKind = " << Tok.getName()
-    //                  << " , Text = \"" << Tok.getText() << "\"\n";
-
-    //     if (Tok.getKind() == Token::eoi)
-    //         break;
-    // }
-
-
     // Initialize the LLVM framework.
     llvm::InitLLVM X(argc, argv);
 
@@ -51,17 +36,17 @@ int main(int argc, const char **argv)
         return 1;
     }
 
-    // // Perform semantic analysis on the AST.
-    // Sema Semantic;
-    // if (Semantic.semantic(Tree))
-    // {
-    //     llvm::errs() << "Semantic errors occurred\n";
-    //     return 1;
-    // }
+    // Perform semantic analysis on the AST.
+    Sema Semantic;
+    if (Semantic.semantic(Tree))
+    {
+        llvm::errs() << "Semantic errors occurred\n";
+        return 1;
+    }
 
-    // // Generate code for the AST using a code generator.
-    // CodeGen CodeGenerator;
-    // CodeGenerator.compile(Tree);
+    // Generate code for the AST using a code generator.
+    CodeGen CodeGenerator;
+    CodeGenerator.compile(Tree);
 
     // The program executed successfully.
     return 0;

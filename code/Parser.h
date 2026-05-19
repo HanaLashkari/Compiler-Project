@@ -47,19 +47,10 @@ class Parser
     Expr *parseTerm();
     Expr *parseFinal();
     Expr *parseFactor();
-    Expr *parseIdentifierC();
     Logic *parseLogic();
     Logic *parseComparison();
-    AST * parseStatement();
-    STMs *parseBlock();
-    IfStmt *parseIf();           
-    IterStmt *parseIter();       
-    ForStmt  *parseFor();        
-    ForeachStmt  *parseForeach();
-    Expr *parseMathFunc();     
-    Expr *parseArrayFunc();    
-    PrintStmt *parsePrint();   
-    MatchStmt *parseMatch();   
+    IfStmt *parseIf();
+    IterStmt *parseIter();
 
 public:
     // initializes all members and retrieves the first token
