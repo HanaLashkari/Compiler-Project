@@ -455,15 +455,15 @@ class Comparison : public Logic
 
 class LogicalExpr : public Logic
 {
-public:
+  public:
     enum Operator { And, Or, None };
 
-private:
+  private:
     Logic *Left;
     Logic *Right;
     Operator Op;
 
-public:
+  public:
     LogicalExpr(Logic *L, Logic *R, Operator Op) : Left(L), Right(R), Op(Op), Logic("Logical Expr") {}
     LogicalExpr(Logic* single) : Left(single), Right(nullptr), Op(None), Logic("Logical Expr") {}
 
@@ -589,6 +589,7 @@ class Length : public ArrayFunc
     virtual std::vector<AST*> getChildren() const override {
         return Array ? std::vector<AST*>{Array} : std::vector<AST*>{};
     }
+    Expr *getArray(){return Array;}
 
     virtual void accept(ASTVisitor &V) override
     {
@@ -610,6 +611,7 @@ class Max : public ArrayFunc
     virtual std::vector<AST*> getChildren() const override {
         return Array ? std::vector<AST*>{Array} : std::vector<AST*>{};
     }
+    Expr *getArray(){return Array;}
 
     virtual void accept(ASTVisitor &V) override
     {
@@ -635,6 +637,8 @@ class Index : public ArrayFunc
         if (Position) children.push_back(Position);
         return children;
     }
+    Expr *getArray(){return Array;}
+    Expr *getPosition(){return Position;}
 
     virtual void accept(ASTVisitor &V) override
     {
@@ -661,6 +665,9 @@ class Find : public ArrayFunc
         if (Condition) children.push_back(Condition);
         return children;
     }
+
+    Expr *getArray(){return Array;}
+    Logic *getCondition(){return Condition;}
 
     virtual void accept(ASTVisitor &V) override
     {
